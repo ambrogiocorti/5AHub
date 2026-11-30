@@ -1,2 +1,5 @@
 [functions.hub-notifications]
 verify_jwt = false
+
+[functions.notion-calendar]
+verify_jwt = false

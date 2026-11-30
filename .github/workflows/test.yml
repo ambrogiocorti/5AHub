@@ -31,3 +31,8 @@ jobs:
           node --experimental-strip-types --check supabase/functions/hub-notifications/index.ts
           node --experimental-strip-types --check supabase/functions/hub-notifications/calendar.ts
           node --experimental-strip-types --test tests/calendar.test.mjs
+      - name: Test Notion → Google Calendar mapping
+        run: |
+          node --experimental-strip-types --check supabase/functions/notion-calendar/mapping.ts
+          node --experimental-strip-types --check supabase/functions/notion-calendar/index.ts
+          node --experimental-strip-types --test tests/notion-calendar.test.mjs

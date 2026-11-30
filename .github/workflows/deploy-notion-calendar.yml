@@ -1,0 +1,44 @@
+name: 5AHub · Distribuisci sincronizzazione Notion → Google Calendar
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'supabase/functions/notion-calendar/**'
+      - '.github/workflows/deploy-notion-calendar.yml'
+permissions:
+  contents: read
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Verifica Secrets obbligatori
+        env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+          NOTION_TOKEN: ${{ secrets.NOTION_TOKEN }}
+          GOOGLE_SERVICE_ACCOUNT_JSON: ${{ secrets.GOOGLE_SERVICE_ACCOUNT_JSON }}
+        shell: bash
+        run: |
+          for key in SUPABASE_ACCESS_TOKEN NOTION_TOKEN GOOGLE_SERVICE_ACCOUNT_JSON; do
+            if [[ -z "${!key}" ]]; then echo "::error title=Secret mancante::Configura $key in Repository Secrets."; exit 1; fi
+          done
+      - uses: actions/checkout@v4
+      - uses: supabase/setup-cli@v3
+        with:
+          version: 2.84.2
+      - name: Pubblica Edge Function
+        env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+        run: supabase functions deploy notion-calendar --project-ref jpnisxmmhmrfyhicwtbh --no-verify-jwt
+      - name: Configura Secrets Edge Function
+        env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+          NOTION_TOKEN: ${{ secrets.NOTION_TOKEN }}
+          GOOGLE_SERVICE_ACCOUNT_JSON: ${{ secrets.GOOGLE_SERVICE_ACCOUNT_JSON }}
+          GOOGLE_OWNER_EMAIL: ${{ secrets.GOOGLE_OWNER_EMAIL }}
+        shell: bash
+        run: |
+          sa="$(jq -c . <<<"$GOOGLE_SERVICE_ACCOUNT_JSON")" || { echo "::error title=JSON non valido::GOOGLE_SERVICE_ACCOUNT_JSON deve contenere il file JSON della chiave."; exit 1; }
+          args=("NOTION_TOKEN=$NOTION_TOKEN" "GOOGLE_SERVICE_ACCOUNT_JSON=$sa")
+          if [[ -n "$GOOGLE_OWNER_EMAIL" ]]; then args+=("GOOGLE_OWNER_EMAIL=$GOOGLE_OWNER_EMAIL"); fi
+          supabase secrets set --project-ref jpnisxmmhmrfyhicwtbh "${args[@]}"

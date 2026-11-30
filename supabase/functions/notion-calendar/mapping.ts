@@ -145,3 +145,36 @@ export function planSync(wanted: Wanted[], existing: Map<string, Existing>, dele
   return plan;
 }
 
+
+/** Today's date in Rome, YYYY-MM-DD. */
+export function romeToday(now = new Date()): string {
+  return now.toLocaleDateString('sv-SE', {timeZone: TIME_ZONE});
+}
+
+const norm = (v: string) => v.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+
+export type ManualEvent = {id: string; summary?: string; start?: {date?: string; dateTime?: string}; recurringEventId?: string; extendedProperties?: any};
+
+/** Hand-made events in the class calendar that duplicate a Notion task: same day, and the event title
+ * contains the Notion title or the subject name. Recurring events and events made by this sync are never matched.
+ */
+export function findDuplicates(events: ManualEvent[], tasks: NotionTask[]): {id: string; summary: string; day: string; matches: string}[] {
+  const byDay = new Map<string, NotionTask[]>();
+  for (const t of tasks) {
+    const day = t.start.slice(0, 10);
+    byDay.set(day, [...(byDay.get(day) || []), t]);
+  }
+  const out: {id: string; summary: string; day: string; matches: string}[] = [];
+  for (const e of events) {
+    if (e.recurringEventId || e.extendedProperties?.private?.source === SOURCE_TAG) continue;
+    const day = (e.start?.date || e.start?.dateTime || '').slice(0, 10);
+    const summary = norm(e.summary || '');
+    if (!day || !summary) continue;
+    const hit = (byDay.get(day) || []).find((t) => {
+      const title = norm(t.title), subject = norm(t.subject);
+      return (title.length >= 4 && summary.includes(title)) || (subject.length >= 3 && summary.includes(subject));
+    });
+    if (hit) out.push({id: e.id, summary: e.summary || '', day, matches: eventTitle(hit)});
+  }
+  return out;
+}

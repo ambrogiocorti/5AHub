@@ -92,3 +92,20 @@ I colori si cambiano in `supabase/functions/notion-calendar/mapping.ts` (`SUBJEC
 5. Nel SQL Editor di Supabase esegui `database/notion_calendar_setup.sql`.
 
 Verifica: `select * from public.hub_calendar_sources;` deve mostrare una riga per ogni materia con compiti, e la pagina Calendario del sito mostra gli eventi colorati.
+
+### Solo compiti da oggi in poi
+
+La sincronizzazione copia solo gli elementi Notion con data da oggi in avanti. I compiti passati restano nel calendario così come sono.
+
+### Eliminare i doppioni fatti a mano in 5AINF
+
+1. In Google Calendar apri 5AINF → **Impostazioni e condivisione** → **Condividi con persone specifiche** e aggiungi l'email dell'account di servizio (`…@….iam.gserviceaccount.com`) con **Apporta modifiche agli eventi**.
+2. Anteprima, nel SQL Editor di Supabase:
+   ```sql
+   select net.http_post(
+     url := replace((select decrypted_secret from vault.decrypted_secrets where name='hub_notify_endpoint'),'/hub-notifications','/notion-calendar'),
+     headers := jsonb_build_object('Content-Type','application/json','x-5ahub-secret',(select decrypted_secret from vault.decrypted_secrets where name='hub_notify_token')),
+     body := '{"action":"duplicates"}'::jsonb, timeout_milliseconds := 60000);
+   ```
+   e dopo qualche secondo `select content from net._http_response order by created desc limit 3;` mostra l'elenco (`list`).
+3. Se l'elenco è giusto, rilancia la prima query con `'{"action":"duplicates","confirm":true}'`. Gli eventi eliminati restano 30 giorni nel cestino di Google Calendar.

@@ -4,13 +4,13 @@
  * - Each subject (Materie) has its own public Google calendar, owned by the service account and
  *   created automatically the first time the subject appears. Its colour is stored in
  *   public.hub_calendar_sources, which 5ahub.it reads to colour the embedded calendar for everyone.
- * - Every run compares Notion items dated from NOTION_WINDOW_DAYS ago onwards with the events this
+ * - Every run compares Notion items dated from today onwards with the events this
  *   function created (tagged source=5ahub-notion) and creates, updates, moves or deletes only what changed.
  * - New items also become push notifications (hub_push_events, category "calendar").
  * Deploy with JWT verification OFF.
  */
 import {
-  addDays, buildEvent, colorFor, dayLabel, fingerprintSource, planSync, readNotionPage,
+  addDays, buildEvent, colorFor, dayLabel, findDuplicates, fingerprintSource, planSync, readNotionPage, romeToday,
   SOURCE_TAG, TIME_ZONE, type Existing, type NotionTask, type Wanted,
 } from './mapping.ts';
 
@@ -22,8 +22,9 @@ const SERVICE_KEY = env('SUPABASE_SERVICE_ROLE_KEY') || (() => {
 const WEBHOOK_SECRET = env('HUB_WEBHOOK_SECRET');
 const NOTION_VERSION = '2025-09-03';
 const DEFAULT_DATA_SOURCE = '2971ab0a-3939-8162-a04e-000bd3013283'; // Dashboard Scuola / Calendario Scuola
-const NOTION_WINDOW_DAYS = 60; // Notion items older than this are ignored
-const DELETE_WINDOW_DAYS = 30; // only events newer than this are removed when the Notion item disappears
+// Only items from today onwards are synced: past events stay in the calendar as they are.
+const MAIN_CALENDAR = '7ffe964f51ee0cb269ad5121fe371a78c6321da0dbf8866a5834789cbdb1538a@group.calendar.google.com'; // 5AINF
+const DUPLICATE_LOOKBACK_DAYS = 120;
 const GCAL = 'https://www.googleapis.com/calendar/v3';
 
 async function sha256(value: string): Promise<string> {
@@ -194,13 +195,46 @@ async function notifyNew(created: Wanted[], tasks: Map<string, NotionTask>) {
   return created.length;
 }
 
+/** One-off: the first version also copied the last 60 days. Remove those past events (only ours) once. */
+async function removePastOnce(known: Map<string, Source>, today: string): Promise<number> {
+  const flag = 'notion_past_cleanup_v1';
+  if ((await db(`hub_push_state?name=eq.${flag}&select=name`)).length) return 0;
+  const ids = [...known.values()].map((s) => s.calendar_id);
+  const old = await existingEvents(ids, addDays(today, -365) + 'T00:00:00Z');
+  let removed = 0;
+  for (const [id, info] of old) {
+    if (info.startDay >= today) continue;
+    await google(events(info.calendarId) + '/' + id, 'DELETE');
+    removed++;
+  }
+  await db('hub_push_state', 'POST', {name: flag, value: {at: new Date().toISOString(), removed}});
+  return removed;
+}
+
+/** Hand-made duplicates in 5AINF. confirm=false only lists them; confirm=true deletes them (Google keeps them 30 days in the bin). */
+async function cleanDuplicates(confirm: boolean) {
+  const calendarId = env('MAIN_CALENDAR_ID') || MAIN_CALENDAR;
+  const from = addDays(romeToday(), -DUPLICATE_LOOKBACK_DAYS);
+  const tasks = await notionTasks(from);
+  const all: any[] = [];
+  let pageToken: string | undefined;
+  do {
+    const q = new URLSearchParams({timeMin: from + 'T00:00:00Z', maxResults: '2500', singleEvents: 'true', ...(pageToken ? {pageToken} : {})});
+    const body = await google(events(calendarId) + '?' + q);
+    all.push(...(body.items || []));
+    pageToken = body.nextPageToken;
+  } while (pageToken);
+  const dupes = findDuplicates(all, tasks);
+  if (confirm) for (const d of dupes) await google(events(calendarId) + '/' + d.id, 'DELETE');
+  return {deleted: confirm ? dupes.length : 0, found: dupes.length, list: dupes.map(({day, summary, matches}) => ({day, summary, matches}))};
+}
+
 async function sync() {
   const missing = ['SUPABASE_URL', 'HUB_WEBHOOK_SECRET', 'NOTION_TOKEN', 'GOOGLE_SERVICE_ACCOUNT_JSON'].filter((k) => !env(k));
   if (!SERVICE_KEY) missing.push('SUPABASE_SERVICE_ROLE_KEY');
   if (missing.length) throw Error('Impostazioni mancanti: ' + missing.join(', '));
 
-  const today = new Date().toISOString().slice(0, 10);
-  const since = addDays(today, -NOTION_WINDOW_DAYS);
+  const since = romeToday();
   const tasks = await notionTasks(since); // throws on error, so nothing is deleted after a failed read
   const known = new Map<string, Source>((await db('hub_calendar_sources?select=subject,calendar_id,color')).map((s: Source) => [s.subject, s]));
 
@@ -210,7 +244,7 @@ async function sync() {
     wanted.push({event, fp: await sha256(fingerprintSource(event)), calendarId: await calendarFor(t.subject, t.subjectColor, known)});
   }
   const existing = await existingEvents([...known.values()].map((s) => s.calendar_id), since + 'T00:00:00Z');
-  const plan = planSync(wanted, existing, addDays(today, -DELETE_WINDOW_DAYS));
+  const plan = planSync(wanted, existing, since);
 
   const fresh: Wanted[] = [];
   for (const w of plan.create) {
@@ -228,7 +262,10 @@ async function sync() {
   for (const r of plan.remove) await google(events(r.calendarId) + '/' + r.id, 'DELETE');
   const notified = await notifyNew(fresh, new Map(tasks.map((t) => [t.pageId, t])));
 
+  const pastRemoved = await removePastOnce(known, since);
+
   return {
+    pastRemoved,
     notion: tasks.length, created: plan.create.length, updated: plan.update.length,
     moved: plan.move.length, deleted: plan.remove.length, notified,
   };
@@ -238,8 +275,12 @@ Deno.serve(async (req: Request) => {
   if (req.method !== 'POST') return new Response('Method not allowed', {status: 405});
   if (!await validSecret(req.headers.get('x-5ahub-secret') || '')) return new Response('Unauthorized', {status: 401});
   try {
+    const body = await req.json().catch(() => ({}));
+    if (body?.action === 'duplicates') {
+      return Response.json({ok: true, ...await cleanDuplicates(body.confirm === true)}, {headers: {'Cache-Control': 'no-store'}});
+    }
     const result = await sync();
-    if (result.created || result.updated || result.moved || result.deleted) console.info('Notion -> Google Calendar', result);
+    if (result.created || result.updated || result.moved || result.deleted || result.pastRemoved) console.info('Notion -> Google Calendar', result);
     return Response.json({ok: true, ...result}, {headers: {'Cache-Control': 'no-store'}});
   } catch (err) {
     console.error('Sincronizzazione Notion non riuscita:', err);

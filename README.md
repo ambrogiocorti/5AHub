@@ -54,3 +54,41 @@ Il sito ufficiale è **https://5ahub.it/**, configurato come custom domain di Gi
 
 
 Il vecchio workflow GitHub programmato è disabilitato quando la variabile `HUB_DELIVERY_MODE` vale `supabase`.
+
+## Compiti da Notion → Google Calendar (colorati per materia)
+
+La Edge Function `notion-calendar` legge ogni minuto il database Notion **Calendario Scuola** e crea su Google Calendar un evento per ogni elemento compilato (titolo, data e materia):
+
+- **Titolo:** `$Tipo di $Materia - $Titolo`, es. `Compito di Italiano - Es. Pag. 220 n° 1 - 2 - 3 - 4, pag. 245 n° 1` (senza Tipo: `Italiano - …`).
+- **Data:** giornata intera, oppure un'ora se in Notion c'è anche l'orario. Gli intervalli restano intervalli.
+- **Colori visibili a tutti:** Google mostra il colore del singolo evento solo al proprietario, mai nel calendario incorporato. Per questo ogni materia ha un **calendario pubblico** dedicato (`5A · Italiano`, …), creato automaticamente al primo compito di quella materia. Il sito legge `hub_calendar_sources` e aggiunge questi calendari con il loro colore al calendario incorporato.
+- **Modifiche ed eliminazioni:** se cambi titolo, data, tipo o materia in Notion l'evento si aggiorna (o si sposta nel calendario della nuova materia); se elimini l'elemento in Notion, l'evento sparisce. Gli eventi inseriti a mano su Google non vengono mai toccati.
+- **Notifiche:** ogni nuovo compito genera una notifica push «Calendario». Al primo avvio i compiti già presenti non vengono notificati.
+
+| Materia | Colore Notion | Colore calendario |
+|---|---|---|
+| Educazione civica | marrone | Cacao `#795548` |
+| English | viola | Vinaccia `#8E24AA` |
+| GPOI, Telecomunicazioni | giallo | Banana `#F6BF26` |
+| Informatica | grigio | Grafite `#616161` |
+| Italiano | verde | Salvia `#33B679` |
+| Matematica | blu | Pavone `#039BE5` |
+| Motoria | predefinito | Betulla `#A79B8E` |
+| Sistemi e Reti | arancione | Mandarino `#F4511E` |
+| Storia | rosso | Pomodoro `#D50000` |
+| T.P.S.I. | rosa | Fenicottero `#E67C73` |
+
+I colori si cambiano in `supabase/functions/notion-calendar/mapping.ts` (`SUBJECT_COLORS`).
+
+### Configurazione (una volta)
+
+1. **Notion:** su https://www.notion.so/profile/integrations crea un'integrazione interna, copia il token (`ntn_…`). Poi apri il database *Calendario Scuola* → `•••` → **Connessioni** → aggiungi l'integrazione.
+2. **Google:** su https://console.cloud.google.com crea un progetto, abilita **Google Calendar API**, crea un **account di servizio** e scarica una chiave **JSON**.
+3. **GitHub → Settings → Secrets and variables → Actions**, aggiungi:
+   - `NOTION_TOKEN`: il token Notion;
+   - `GOOGLE_SERVICE_ACCOUNT_JSON`: tutto il contenuto del file JSON;
+   - `GOOGLE_OWNER_EMAIL` (facoltativo): il tuo indirizzo Gmail, per diventare proprietario dei calendari per materia e vederli nel tuo Google Calendar.
+4. Esegui il workflow **Distribuisci sincronizzazione Notion → Google Calendar** (Actions → Run workflow).
+5. Nel SQL Editor di Supabase esegui `database/notion_calendar_setup.sql`.
+
+Verifica: `select * from public.hub_calendar_sources;` deve mostrare una riga per ogni materia con compiti, e la pagina Calendario del sito mostra gli eventi colorati.

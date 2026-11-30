@@ -99,6 +99,8 @@ La sincronizzazione copia solo gli elementi Notion con data da oggi in avanti. I
 
 ### Eliminare i doppioni fatti a mano in 5AINF
 
+Considera solo gli eventi da oggi in poi: quelli passati non vengono più sincronizzati, quindi la copia in 5AINF è l'unica e resta.
+
 1. In Google Calendar apri 5AINF → **Impostazioni e condivisione** → **Condividi con persone specifiche** e aggiungi l'email dell'account di servizio (`…@….iam.gserviceaccount.com`) con **Apporta modifiche agli eventi**.
 2. Anteprima, nel SQL Editor di Supabase:
    ```sql

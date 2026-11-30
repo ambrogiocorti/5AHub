@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {buildEvent, readNotionPage, planSync, fingerprintSource, colorFor, dayLabel, SUBJECT_COLORS} from '../supabase/functions/notion-calendar/mapping.ts';
+import {buildEvent, readNotionPage, planSync, fingerprintSource, colorFor, dayLabel, findDuplicates, romeToday, SUBJECT_COLORS} from '../supabase/functions/notion-calendar/mapping.ts';
 
 const page = (over = {}) => ({
   object: 'page', id: '4271ab0a-3939-802a-bce9-cd07dc28f15e', url: 'https://www.notion.so/x', in_trash: false,
@@ -71,4 +71,21 @@ test('plan creates, updates, moves and deletes only what changed', () => {
   assert.deepEqual(plan.move, [{id: a.id, from: 'ita', to: 'mat'}]);
   assert.deepEqual(plan.remove, [{id: 'c'.repeat(32), calendarId: 'ita'}]);
   assert.equal(plan.update[0].event.extendedProperties.private.fp, 'new');
+});
+
+test('hand-made duplicates match by day and title or subject only', () => {
+  const t = readNotionPage(page());
+  const found = findDuplicates([
+    {id: '1', summary: 'Compito italiano pag 220', start: {date: '2026-12-01'}},
+    {id: '2', summary: 'es. pag. 220 n° 1 - 2 - 3 - 4, pag. 245 n° 1', start: {dateTime: '2026-12-01T08:00:00+01:00'}},
+    {id: '3', summary: 'Compito italiano', start: {date: '2026-12-02'}},
+    {id: '4', summary: 'Gita', start: {date: '2026-12-01'}},
+    {id: '5', summary: 'Italiano', start: {date: '2026-12-01'}, recurringEventId: 'r'},
+    {id: '6', summary: 'Compito di Italiano - x', start: {date: '2026-12-01'}, extendedProperties: {private: {source: '5ahub-notion'}}},
+  ], [t]);
+  assert.deepEqual(found.map((d) => d.id), ['1', '2']);
+});
+
+test('today is computed in Rome time', () => {
+  assert.equal(romeToday(new Date('2026-11-30T23:30:00Z')), '2026-12-01');
 });

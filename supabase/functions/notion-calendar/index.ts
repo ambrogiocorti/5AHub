@@ -24,7 +24,6 @@ const NOTION_VERSION = '2025-09-03';
 const DEFAULT_DATA_SOURCE = '2971ab0a-3939-8162-a04e-000bd3013283'; // Dashboard Scuola / Calendario Scuola
 // Only items from today onwards are synced: past events stay in the calendar as they are.
 const MAIN_CALENDAR = '7ffe964f51ee0cb269ad5121fe371a78c6321da0dbf8866a5834789cbdb1538a@group.calendar.google.com'; // 5AINF
-const DUPLICATE_LOOKBACK_DAYS = 120;
 const GCAL = 'https://www.googleapis.com/calendar/v3';
 
 async function sha256(value: string): Promise<string> {
@@ -211,10 +210,13 @@ async function removePastOnce(known: Map<string, Source>, today: string): Promis
   return removed;
 }
 
-/** Hand-made duplicates in 5AINF. confirm=false only lists them; confirm=true deletes them (Google keeps them 30 days in the bin). */
+/** Hand-made duplicates in 5AINF, from today onwards: past events are not synced any more, so the
+ * 5AINF copy is the only one left and must stay. confirm=false only lists them; confirm=true deletes them
+ * (Google keeps them 30 days in the bin).
+ */
 async function cleanDuplicates(confirm: boolean) {
   const calendarId = env('MAIN_CALENDAR_ID') || MAIN_CALENDAR;
-  const from = addDays(romeToday(), -DUPLICATE_LOOKBACK_DAYS);
+  const from = romeToday();
   const tasks = await notionTasks(from);
   const all: any[] = [];
   let pageToken: string | undefined;

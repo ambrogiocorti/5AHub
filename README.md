@@ -65,7 +65,11 @@ Esegui una volta `database/fixes_2026_12.sql` nel SQL Editor di Supabase. Serve 
 
 Finché lo script non è eseguito il sito continua a funzionare come prima.
 
-**Abuso:** chiunque può aprire una nuova sessione anonima e ripartire da zero con i limiti. Per bloccarlo serve un CAPTCHA (es. Cloudflare Turnstile) attivato in Supabase → Authentication → Attack Protection e integrato nel sito.
+### CAPTCHA (hCaptcha)
+
+Chiunque può aprire una nuova sessione anonima e ripartire da zero con i limiti. Per questo il sito chiede una verifica **hCaptcha invisibile** quando un browser non ha ancora una sessione (di solito lo studente non vede nulla). La site key pubblica è `hcaptchaSiteKey` in `site/config.js`; la **secret key** va inserita solo in Supabase → Authentication → Attack Protection (provider hCaptcha), mai nel repository.
+
+Ordine: prima si pubblica il sito con la site key, poi si attiva il CAPTCHA in Supabase. Al contrario, nessuno potrebbe creare sessioni nuove. Chi ha già una sessione non viene toccato, e la lettura dei contenuti non richiede mai la verifica.
 
 ## Compiti da Notion → Google Calendar (colorati per materia)
 

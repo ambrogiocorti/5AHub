@@ -4,7 +4,6 @@ on:
     branches: [main]
     paths:
       - 'site/**'
-      - 'server/**'
       - 'database/**'
       - 'supabase/**'
       - 'tests/**'
@@ -25,7 +24,6 @@ jobs:
           node --check site/assets/app.js
           node --check site/assets/push.js
           node --check site/sw.js
-          node --check server/worker.mjs
       - name: Test Google Calendar parser
         run: |
           node --experimental-strip-types --check supabase/functions/hub-notifications/index.ts

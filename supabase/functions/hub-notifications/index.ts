@@ -55,13 +55,25 @@ async function syncCalendar():Promise<{added:number;seeded:boolean}|{warning:str
   if(!source.ok) return {warning:`Il feed iCal Google ha risposto HTTP ${source.status}`};
   const events=readIcalEvents(await source.text());
   const boot=(await request('hub_push_state?name=eq.calendar_initialized&select=name')).length>0;
-  const known=new Set((await request('hub_calendar_known?select=calendar_uid&limit=10000')).map((r:{calendar_uid:string})=>r.calendar_uid));
+  // Supabase returns at most 1000 rows per request (API "Max rows"), so read the known UIDs page by page.
+  const known=new Set<string>();
+  for(let offset=0;;){
+    const page=await request(`hub_calendar_known?select=calendar_uid&order=calendar_uid&limit=1000&offset=${offset}`) as {calendar_uid:string}[];
+    if(!page.length)break;
+    for(const r of page)known.add(r.calendar_uid);
+    offset+=page.length;
+  }
   let added=0;
   for(const row of events){
     const uid=await sha256(row.uid);
     if(known.has(uid))continue;
-    // RETURN representation; request checks for any conflict before inserting. A single cron job runs each minute.
-    await request('hub_calendar_known?on_conflict=calendar_uid','POST',{calendar_uid:uid,title:row.title,start_label:row.startLabel});
+    try{
+      await request('hub_calendar_known','POST',{calendar_uid:uid,title:row.title,start_label:row.startLabel});
+    }catch(e){
+      // Already known (e.g. two runs at the same time): skip it instead of failing the whole sync.
+      if(String((e as Error)?.message).startsWith('Database 409'))continue;
+      throw e;
+    }
     known.add(uid);
     if(boot){
       await request('hub_push_events','POST',{category:'calendar',title:'Nuovo evento: '+row.title,
@@ -78,7 +90,7 @@ async function syncCalendar():Promise<{added:number;seeded:boolean}|{warning:str
 
 async function sendTo(sub:Subscriber, item:Item){
   const dest=new URL(item.route||'#/home',SITE);
-  if(dest.origin!==new URL(SITE).origin || !dest.pathname==='/')throw Error('Target non consentito');
+  if(dest.origin!==new URL(SITE).origin || dest.pathname!=='/')throw Error('Target non consentito');
   const payload=JSON.stringify({title:'5AHub · '+item.title.slice(0,100),body:(item.body||'Nuovo contenuto').slice(0,170),url:dest.href,tag:'5ahub-'+item.id});
   return webpush.sendNotification({endpoint:sub.endpoint,keys:{p256dh:sub.p256dh,auth:sub.auth_secret}},payload,{TTL:3600,urgency:'high'});
 }

@@ -53,7 +53,19 @@ Il Service Worker mantiene in cache il guscio grafico dell'app: **contenuti Supa
 Il sito ufficiale è **https://5ahub.it/**, configurato come custom domain di GitHub Pages. La Edge Function usa lo stesso dominio per i collegamenti nelle notifiche. Il codice della funzione viene distribuito automaticamente dal workflow `.github/workflows/deploy-edge.yml` quando cambia `supabase/functions/hub-notifications/**`.
 
 
-Il vecchio workflow GitHub programmato è disabilitato quando la variabile `HUB_DELIVERY_MODE` vale `supabase`.
+Il vecchio invio programmato da GitHub Actions (`server/worker.mjs`) è stato rimosso: le notifiche partono solo da Supabase.
+
+### Aggiornamento database di dicembre 2026
+
+Esegui una volta `database/fixes_2026_12.sql` nel SQL Editor di Supabase. Serve a:
+
+- riattivare le notifiche su un dispositivo anche dopo che lo studente ha cancellato i dati del sito o reinstallato la PWA;
+- limitare a 20 i file caricati nello Storage ogni 24 ore da una stessa sessione;
+- rinominare le materie dei materiali già caricati (`Inglese` → `English`, `TPSI` → `T.P.S.I.`), come in Notion.
+
+Finché lo script non è eseguito il sito continua a funzionare come prima.
+
+**Abuso:** chiunque può aprire una nuova sessione anonima e ripartire da zero con i limiti. Per bloccarlo serve un CAPTCHA (es. Cloudflare Turnstile) attivato in Supabase → Authentication → Attack Protection e integrato nel sito.
 
 ## Compiti da Notion → Google Calendar (colorati per materia)
 

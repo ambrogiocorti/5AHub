@@ -164,6 +164,8 @@ function describeAuthError(err){
    return 'Le sessioni anonime non risultano abilitate per questo progetto: controlla “Allow anonymous sign-ins” e salva le modifiche.';
  if(/signup|registration|signups_not_allowed|signup_disabled/i.test(detail+' '+code))
    return 'Supabase non consente la creazione di nuove sessioni: abilita anche “Allow new users to sign up” nelle impostazioni Auth.';
+ if(code==='captcha_failed')
+   return 'Verifica anti-bot non completata: ricarica la pagina per riprovare. Puoi comunque leggere tutti i contenuti.';
  if(/captcha|bot verification/i.test(detail+' '+code))
    return 'La verifica CAPTCHA è obbligatoria nel backend ma non ancora configurata sul sito: serve integrare CAPTCHA in 5AHub.';
  if(/rate.?limit|too many requests|over_request_rate_limit/i.test(detail+' '+code))
@@ -174,10 +176,20 @@ function describeAuthError(err){
    return 'Impossibile collegarsi al servizio di autenticazione; controlla la connessione o eventuali blocchi del browser.';
  return 'Non è stato possibile creare la sessione anonima ('+(detail.slice(0,160)||code||'errore sconosciuto')+'). Controlla le impostazioni Auth e la console del browser.';
 }
+/* hCaptcha invisibile: serve solo quando il browser non ha ancora una sessione anonima.
+   Supabase (Authentication -> Attack Protection) verifica il token con la secret key, che resta solo lì. */
+function loadHcaptcha(){return loadHcaptcha.p||=new Promise((resolve,reject)=>{
+ window.hubHcaptchaReady=()=>resolve(window.hcaptcha);
+ const s=document.createElement('script');s.src='https://js.hcaptcha.com/1/api.js?render=explicit&onload=hubHcaptchaReady&hl=it';s.async=true;
+ s.onerror=()=>{loadHcaptcha.p=null;reject(Error('Impossibile caricare la verifica CAPTCHA'))};document.head.append(s)})}
+async function captchaTokenFor(){const sitekey=config.hcaptchaSiteKey;if(!sitekey)return '';
+ const hc=await loadHcaptcha();const box=document.createElement('div');document.body.append(box);
+ try{const id=hc.render(box,{sitekey,size:'invisible'});const {response}=await hc.execute(id,{async:true});return response}
+ catch(err){throw Object.assign(Error('captcha: '+(err?.message||err||'verifica non completata')),{code:'captcha_failed'})}}
 async function ensureAnonymousSession(){if(!db)return;
  try{const {data:sessionData,error:sessionError}=await db.auth.getSession();if(sessionError)throw sessionError;
  let session=sessionData?.session;
- if(!session){const r=await db.auth.signInAnonymously();if(r.error)throw r.error;session=r.data?.session}
+ if(!session){const captchaToken=await captchaTokenFor();const r=await db.auth.signInAnonymously(captchaToken?{options:{captchaToken}}:undefined);if(r.error)throw r.error;session=r.data?.session}
  if(!session?.user)throw Error('Impossibile creare la sessione anonima');
  state.user=session.user;state.authError='';
  }catch(err){state.user=null;state.authError=describeAuthError(err);console.warn('Sessione anonima non disponibile:',err?.code||'',err?.message||err)}
@@ -223,7 +235,7 @@ window.addEventListener('appinstalled',()=>{deferredInstallPrompt=null;toast('5A
 if('serviceWorker' in navigator && (location.protocol==='https:'||location.hostname==='localhost')) {
  window.addEventListener('load',()=>{navigator.serviceWorker.register('./sw.js',{scope:'./'}).catch(err=>console.warn('PWA non disponibile',err))});
 }
-let poll;async function init(){state.route=routeFromHash();render();if(!db){state.loading=false;render();return}await ensureAnonymousSession();await refreshData({quiet:true});
+let poll;async function init(){state.route=routeFromHash();render();if(!db){state.loading=false;render();return}const session=ensureAnonymousSession().then(()=>{if(!state.modal)render()});await refreshData({quiet:true});await session;
  try{db.channel('hub-live').on('postgres_changes',{event:'*',schema:'public',table:'hub_posts'},()=>refreshData({quiet:true})).on('postgres_changes',{event:'*',schema:'public',table:'hub_materials'},()=>refreshData({quiet:true})).subscribe()}catch(err){console.warn('Realtime non disponibile',err)}
  poll=setInterval(()=>{if(document.visibilityState==='visible')refreshData({quiet:true})},60000);
  document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')refreshData({quiet:true})})}

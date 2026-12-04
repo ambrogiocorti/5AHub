@@ -48,7 +48,7 @@ I video stanno in `site/assets/sfondi/` e sono elencati in `site/assets/sfondi/s
    `dal`/`al` sono mese-giorno e valgono ogni anno (anche a cavallo di capodanno, es. `12-01` → `01-06`). Senza date il video vale tutto l'anno. `poster` (immagine mostrata mentre il video carica) è facoltativo.
 3. pubblica: la lavagna se ne accorge da sola entro 5 minuti.
 
-In modalità «Automatico» si vede il video con le date di oggi; dalle impostazioni della lavagna si può anche scegliere un video fisso o nessuno. Il pulsante «Guarda il video con l'audio» lo riproduce a schermo intero.
+In modalità «Automatico» si vede il video con le date di oggi; dalle impostazioni della lavagna si può anche scegliere un video fisso o nessuno. Il video parte senza audio: le due icone in basso a destra attivano l'audio e lo mettono a schermo intero.
 
 ## Pubblicazione su GitHub Pages
 

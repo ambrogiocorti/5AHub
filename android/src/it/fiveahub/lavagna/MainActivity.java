@@ -14,6 +14,11 @@ import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
 
+import org.json.JSONArray;
+
+import java.io.BufferedReader;
+import java.io.InputStreamReader;
+
 /**
  * Lavagna 5A: apre https://5ahub.it/lavagna.html a schermo intero.
  * Tutto il contenuto (strumenti, orario, video di sfondo) arriva dal sito,
@@ -42,12 +47,17 @@ public class MainActivity extends Activity {
         s.setCacheMode(WebSettings.LOAD_DEFAULT);
         s.setTextZoom(100);
         s.setAllowFileAccess(false);
-        s.setUserAgentString(s.getUserAgentString() + " 5AHubLavagna/1.2");
+        s.setUserAgentString(s.getUserAgentString() + " 5AHubLavagna/1.3");
 
         web.setWebViewClient(new WebViewClient() {
             @Override
             public boolean shouldOverrideUrlLoading(WebView view, String url) {
                 return openOutside(Uri.parse(url));
+            }
+
+            @Override
+            public void onPageFinished(WebView view, String url) {
+                if (url != null && url.contains("/lavagna.html")) seedStudents(view);
             }
 
             @Override
@@ -67,6 +77,25 @@ public class MainActivity extends Activity {
         if (savedInstanceState == null || web.restoreState(savedInstanceState) == null) {
             web.loadUrl(START);
         }
+    }
+
+    /**
+     * Se la lavagna non ha ancora l'elenco studenti, lo inserisce da assets/studenti.txt
+     * (incluso solo nell'APK, così i nomi non finiscono sul sito pubblico). Non sovrascrive mai
+     * un elenco già presente: le modifiche fatte dalle Impostazioni restano.
+     */
+    private void seedStudents(WebView view) {
+        JSONArray names = new JSONArray();
+        try (BufferedReader r = new BufferedReader(new InputStreamReader(getAssets().open("studenti.txt"), "UTF-8"))) {
+            String line;
+            while ((line = r.readLine()) != null) { line = line.trim(); if (!line.isEmpty()) names.put(line); }
+        } catch (Exception e) { return; }
+        if (names.length() == 0) return;
+        String js = "(function(){try{var k='5ahub.board.v1';var s=JSON.parse(localStorage.getItem(k)||'{}');"
+                + "if((!s.students||!s.students.length)&&!sessionStorage.getItem('5ahub.seeded')){"
+                + "sessionStorage.setItem('5ahub.seeded','1');s.students=" + names.toString() + ";"
+                + "localStorage.setItem(k,JSON.stringify(s));location.reload();}}catch(e){}})();";
+        view.evaluateJavascript(js, null);
     }
 
     /** Il sito della classe resta nell'app; gli altri link (Google, moduli, ...) si aprono nel browser. */

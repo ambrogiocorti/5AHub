@@ -13,6 +13,43 @@ Portale statico distribuito tramite **GitHub Pages** con contenuti condivisi tra
 
 I moduli di pubblicazione scelgono automaticamente la categoria dalla sezione in cui ti trovi; non esiste un menu per selezionare la categoria. La rimozione dei propri post resta consentita alla sessione anonima originale.
 
+## Lavagna di classe (`lavagna.html`)
+
+Vista a schermo intero per la lavagna interattiva (Android o qualsiasi browser): si apre da **https://5ahub.it/lavagna.html** o dalla voce «Lavagna di classe» del menu. Dal browser della lavagna si può anche **installare come app** (menu → Installa app / Aggiungi a schermata Home).
+
+- **Schermo:** orologio, ora in corso con conto alla rovescia alla campanella, ora successiva, orario di oggi e prossimi impegni (Google Calendar in modalità agenda). Tiene lo schermo acceso.
+- **Estrai:** estrattore per le interrogazioni che non ripete nessuno finché non sono usciti tutti (giro); assenti del giorno con un tocco; «Annulla ultima».
+- **Timer:** conto alla rovescia con preset, ±1 minuto e suono finale; continua anche se si cambia strumento.
+- **Gruppi:** gruppi casuali bilanciati per numero di gruppi o persone per gruppo, esclusi gli assenti.
+- **Impostazioni:** elenco studenti, campanelle, orario settimanale (già impostato con l'orario della 5A INF), storico, backup in un file JSON.
+
+Elenco studenti, orario e storico sono salvati **solo nel browser della lavagna** (localStorage), mai online. Conviene esportare un backup dalle impostazioni.
+
+### App Android (APK)
+
+La cartella `android/` contiene una piccola app (`it.fiveahub.lavagna`, «Lavagna 5A») che apre `https://5ahub.it/lavagna.html` a schermo intero, con schermo sempre acceso. Tutto il contenuto arriva dal sito: orario, strumenti e video si aggiornano senza reinstallare l'app. Per ricompilarla su Ubuntu:
+
+```bash
+sudo apt install android-sdk-build-tools android-sdk-platform-23 dalvik-exchange apksigner zipalign
+android/build.sh            # crea android/Lavagna-5A.apk
+```
+
+Per aggiornare un'app già installata serve la stessa chiave di firma (keystore): altrimenti va disinstallata prima, e i dati della lavagna si perdono (esporta prima il backup dalle impostazioni).
+
+### Video di sfondo
+
+I video stanno in `site/assets/sfondi/` e sono elencati in `site/assets/sfondi/sfondi.json`. Per aggiungerne o cambiarne uno:
+
+1. copia il file `.mp4` nella cartella (nome senza spazi, es. `pasqua-2027.mp4`; meglio sotto i 20 MB);
+2. aggiungi una voce in `sfondi.json`:
+   ```json
+   { "file": "pasqua-2027.mp4", "titolo": "Buona Pasqua", "dal": "03-20", "al": "04-10" }
+   ```
+   `dal`/`al` sono mese-giorno e valgono ogni anno (anche a cavallo di capodanno, es. `12-01` → `01-06`). Senza date il video vale tutto l'anno. `poster` (immagine mostrata mentre il video carica) è facoltativo.
+3. pubblica: la lavagna se ne accorge da sola entro 5 minuti.
+
+In modalità «Automatico» si vede il video con le date di oggi; dalle impostazioni della lavagna si può anche scegliere un video fisso o nessuno. Il pulsante «Guarda il video con l'audio» lo riproduce a schermo intero.
+
 ## Pubblicazione su GitHub Pages
 
 Repository: https://github.com/ambrogiocorti/5AHub

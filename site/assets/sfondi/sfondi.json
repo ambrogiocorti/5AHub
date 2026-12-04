@@ -1,0 +1,12 @@
+{
+  "_istruzioni": "Video di sfondo della lavagna (lavagna.html). Per aggiungerne uno: copia il file .mp4 in questa cartella e aggiungi una voce qui sotto. 'dal' e 'al' sono giorno e mese (MM-GG) e si ripetono ogni anno; senza date il video vale tutto l'anno. Con la scelta 'Automatico' vince il primo video con le date di oggi, altrimenti il primo senza date.",
+  "sfondi": [
+    {
+      "file": "natale-2026.mp4",
+      "poster": "natale-2026.jpg",
+      "titolo": "Buon Natale (video del prof)",
+      "dal": "12-01",
+      "al": "01-06"
+    }
+  ]
+}

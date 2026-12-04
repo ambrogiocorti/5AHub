@@ -42,7 +42,7 @@ public class MainActivity extends Activity {
         s.setCacheMode(WebSettings.LOAD_DEFAULT);
         s.setTextZoom(100);
         s.setAllowFileAccess(false);
-        s.setUserAgentString(s.getUserAgentString() + " 5AHubLavagna/1.1");
+        s.setUserAgentString(s.getUserAgentString() + " 5AHubLavagna/1.2");
 
         web.setWebViewClient(new WebViewClient() {
             @Override

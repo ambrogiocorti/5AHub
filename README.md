@@ -26,7 +26,14 @@ Vista a schermo intero per la lavagna interattiva (Android o qualsiasi browser):
 - **Gruppi:** gruppi casuali bilanciati per numero di gruppi o persone per gruppo, esclusi gli assenti.
 - **Impostazioni:** elenco studenti, campanelle, orario settimanale (già impostato con l'orario della 5A INF), storico, backup in un file JSON.
 
-Elenco studenti, orario e storico sono salvati **solo nel browser della lavagna** (localStorage), mai online. Conviene esportare un backup dalle impostazioni.
+Senza sincronizzazione, elenco studenti, orario e storico restano **solo nel browser** del dispositivo (localStorage).
+
+### Stesse impostazioni su tutti i dispositivi
+
+1. In `database/lavagna_sync.sql` sostituisci `CAMBIA-QUESTO-CODICE` con un codice lavagna (almeno 8 caratteri) ed esegui lo script nel SQL Editor di Supabase. Non salvare il file con il codice vero nel repository.
+2. Su ogni dispositivo: lavagna → **Impostazioni → Sincronizzazione** → inserisci il codice → **Collega**.
+
+Si sincronizzano studenti, campanelle, orario, conti alla rovescia, video di sfondo, giro delle interrogazioni (estratti, storico, assenti), gruppi e modalità verifica; i dispositivi collegati si aggiornano ogni 30 secondi. I dati stanno nello schema `private` e si leggono/scrivono solo con il codice tramite `hub_board_load` / `hub_board_save` (codice cifrato con bcrypt, blocco dopo 20 tentativi errati in 15 minuti). Per cambiare codice riesegui l'ultima istruzione dello script: i dispositivi andranno ricollegati.
 
 ### App Android (APK)
 

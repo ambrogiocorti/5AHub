@@ -97,7 +97,91 @@ function load() {
 }
 const S = load();
 try { if ((JSON.parse(localStorage.getItem(STORE) || '{}').scheduleVersion || 0) !== S.scheduleVersion && localStorage.getItem(STORE)) localStorage.setItem(STORE, JSON.stringify(S)); } catch {}
-function save() { try { localStorage.setItem(STORE, JSON.stringify(S)); } catch {} }
+function save() { try { localStorage.setItem(STORE, JSON.stringify(S)); } catch {} markDirty(); }
+
+/* ---------- Sincronizzazione tra dispositivi (database/lavagna_sync.sql) ----------
+   Con il codice lavagna, le impostazioni condivise vengono lette e scritte nel database
+   (funzioni hub_board_load / hub_board_save). Il codice resta solo su questo dispositivo. */
+const PIN_KEY = '5ahub.board.pin';
+const SYNC_FIELDS = {students: 'students', bells: 'bells', timetable: 'timetable', scheduleVersion: 'schedule_version',
+  countdowns: 'countdowns', bg: 'bg', drawn: 'drawn', history: 'history', absent: 'absent', exam: 'exam',
+  lastGroups: 'last_groups', groupMode: 'group_mode', groupN: 'group_n'};
+const sync = {pin: (() => { try { return localStorage.getItem(PIN_KEY) || ''; } catch { return ''; } })(),
+  error: '', at: null, snap: {}, dirty: new Set(), timer: 0, busy: false, ready: false};
+const snapOf = f => JSON.stringify(S[f] ?? null);
+async function rpc(name, body) {
+  const key = config.supabasePublishableKey;
+  const r = await fetch(config.supabaseUrl.replace(/\/$/, '') + '/rest/v1/rpc/' + name, {
+    method: 'POST', cache: 'no-store', body: JSON.stringify(body),
+    headers: {apikey: key, 'Content-Type': 'application/json', ...(String(key).startsWith('eyJ') ? {Authorization: 'Bearer ' + key} : {})}
+  });
+  if (r.status === 404) throw Error('Funzioni di sincronizzazione non ancora installate nel database');
+  if (!r.ok) throw Error('Errore del database (' + r.status + ')');
+  return r.json();
+}
+function markDirty() {
+  if (!sync.pin || !sync.ready) return;
+  for (const f in SYNC_FIELDS) if (snapOf(f) !== sync.snap[f]) sync.dirty.add(f);
+  if (sync.dirty.size) { clearTimeout(sync.timer); sync.timer = setTimeout(pushSync, 1200); }
+}
+async function pushSync() {
+  if (!sync.pin || !sync.dirty.size || !LIVE) return;
+  if (sync.busy) { clearTimeout(sync.timer); sync.timer = setTimeout(pushSync, 800); return; }
+  sync.busy = true;
+  const fields = [...sync.dirty]; const payload = {};
+  fields.forEach(f => { payload[SYNC_FIELDS[f]] = S[f] ?? null; });
+  try {
+    const r = await rpc('hub_board_save', {p_pin: sync.pin, p_state: payload});
+    if (!r.ok) throw Error(r.error || 'Salvataggio non riuscito');
+    fields.forEach(f => { sync.snap[f] = JSON.stringify(payload[SYNC_FIELDS[f]]); if (snapOf(f) === sync.snap[f]) sync.dirty.delete(f); });
+    sync.error = ''; sync.at = new Date();
+  } catch (e) { sync.error = e.message; }
+  finally { sync.busy = false; paintSync(); }
+  if (sync.dirty.size) { clearTimeout(sync.timer); sync.timer = setTimeout(pushSync, 5000); }
+}
+async function pullSync() {
+  if (!sync.pin || !LIVE) return {ok: false};
+  if (sync.busy) return {ok: true};
+  sync.busy = true; let changed = false, result = {ok: true};
+  try {
+    const r = await rpc('hub_board_load', {p_pin: sync.pin});
+    if (!r.ok) throw Error(r.error || 'Lettura non riuscita');
+    const st = r.state || {};
+    for (const [f, k] of Object.entries(SYNC_FIELDS)) {
+      if (!(k in st) || sync.dirty.has(f)) continue;          // chiave nuova: la riempie questo dispositivo
+      const val = JSON.stringify(st[k].value ?? null);
+      sync.snap[f] = val;
+      if (val !== snapOf(f)) { S[f] = st[k].value; changed = true; }
+    }
+    if ((S.scheduleVersion || 1) < DEFAULTS.scheduleVersion) {
+      migrateSchedule(S, {bells: S.bells, timetable: S.timetable}); S.scheduleVersion = DEFAULTS.scheduleVersion; changed = true;
+    }
+    try { localStorage.setItem(STORE, JSON.stringify(S)); } catch {}
+    sync.ready = true;
+    for (const f in SYNC_FIELDS) if (snapOf(f) !== sync.snap[f]) sync.dirty.add(f);
+    sync.error = ''; sync.at = new Date();
+  } catch (e) { sync.error = e.message; result = {ok: false, error: e.message}; }
+  finally { sync.busy = false; }
+  if (sync.dirty.size) { clearTimeout(sync.timer); sync.timer = setTimeout(pushSync, 300); }
+  if (changed) refreshAfterSync();
+  paintSync();
+  return result;
+}
+let refreshPending = false;
+function refreshAfterSync() {
+  const a = document.activeElement;
+  if (rolling || studentsEdited || (a && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName) && a.closest('#board'))) { refreshPending = true; return; }
+  refreshPending = false;
+  if (route === 'dash') render(); else rerenderView();
+}
+function syncStatusText() {
+  if (!sync.pin) return 'Questo dispositivo non è collegato.';
+  if (sync.error) return 'Errore: ' + sync.error;
+  if (!sync.at) return 'Collegamento in corso…';
+  return `Collegato · ultima sincronizzazione alle ${pad(sync.at.getHours())}:${pad(sync.at.getMinutes())}`;
+}
+function paintSync() { const el = document.querySelector('#sync-status'); if (el) { el.textContent = syncStatusText(); el.classList.toggle('err', !!sync.error); } }
+
 
 /* ---------- Utilità ---------- */
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
@@ -654,10 +738,15 @@ function settingsHTML() {
     <div class="panel"><h2>Video di sfondo</h2><p class="muted">Compare dietro lo schermo principale.</p>
       <div class="row" style="margin-top:1em">${[['auto', 'Automatico (per data)'], ...backgrounds.map(b => [b.file, b.titolo]), ['none', 'Nessuno']].map(([k, t]) => `<button class="btn small ${(S.bg || 'auto') === k ? 'sel' : ''}" data-act="bg-set" data-bg="${esc(k)}">${esc(t)}</button>`).join('')}</div>
       <p class="hint">${backgrounds.length ? `Oggi: ${esc(currentBackground()?.titolo || 'nessun video')}.` : 'Nessun video in assets/sfondi.'} Per cambiarlo: copia il nuovo .mp4 nella cartella <b>site/assets/sfondi</b> e aggiungilo in <b>sfondi.json</b>, con le date in cui deve comparire.</p></div>
+    <div class="panel"><h2>Sincronizzazione</h2><p class="muted">Con il codice lavagna, studenti, orario, conti alla rovescia, video e interrogazioni sono uguali su tutti i dispositivi che aprono la lavagna.</p>
+      <p class="sync-status ${sync.error ? 'err' : ''}" id="sync-status">${esc(syncStatusText())}</p>
+      ${sync.pin ? `<div class="row" style="margin-top:1em"><button class="btn small" data-act="sync-now">Sincronizza ora</button><button class="btn small danger" data-act="sync-off">Scollega</button></div>`
+        : `<div class="row" style="margin-top:1em;flex-wrap:nowrap"><input type="password" id="sync-pin" placeholder="Codice lavagna" autocomplete="off" aria-label="Codice lavagna"><button class="btn small primary" data-act="sync-on">Collega</button></div>`}</div>
     <div class="panel"><h2>Backup</h2><p class="muted">Salva le impostazioni in un file per spostarle su un'altra lavagna o recuperarle se il browser viene ripulito.</p>
       <div class="row" style="margin-top:1em"><button class="btn small" data-act="s-export">Esporta file</button><label class="btn small">Importa file<input type="file" accept="application/json,.json" id="s-import" hidden></label></div></div>
   </div>`;
 }
+let studentsEdited = false;
 function saveStudents() {
   const box = document.querySelector('#s-students'); if (!box) return;
   const list = [...new Set(box.value.split('\n').map(s => s.trim().replace(/\s+/g, ' ')).filter(Boolean))].slice(0, 60);
@@ -676,7 +765,12 @@ const MOUNT = {
     return () => document.body.classList.remove('exam-mode');
   },
   impostazioni() {
-    return () => { const box = document.querySelector('#s-students'); if (box && box.value.trim() !== S.students.join('\n')) saveStudents(); };
+    // Salva l'elenco solo se è stato modificato a mano (non quando la pagina si aggiorna per la sincronizzazione).
+    studentsEdited = false;
+    const box = document.querySelector('#s-students');
+    const onInput = () => { studentsEdited = true; };
+    box?.addEventListener('input', onInput);
+    return () => { box?.removeEventListener('input', onInput); if (box && studentsEdited && box.value.trim() !== S.students.join('\n')) saveStudents(); studentsEdited = false; };
   }
 };
 
@@ -729,6 +823,19 @@ root.addEventListener('click', e => {
     case 'cd-del': S.countdowns.splice(+el.dataset.i, 1); save(); rerenderView(); break;
     case 'cd-pin': { const c = S.countdowns[+el.dataset.i]; if (c) { c.pin = !c.pin; save(); rerenderView(); } break; }
     case 'cd-reset': if (confirmSoft(el, 'Tocca di nuovo per confermare')) { S.countdowns = structuredClone(DEFAULTS.countdowns); save(); rerenderView(); } break;
+    case 'sync-on': {
+      const v = document.querySelector('#sync-pin')?.value.trim();
+      if (!v) { toast('Scrivi il codice lavagna'); break; }
+      if (!LIVE) { toast('Database non configurato'); break; }
+      sync.pin = v; sync.error = ''; sync.ready = false; sync.snap = {}; sync.dirty.clear(); paintSync();
+      pullSync().then(r => {
+        if (r.ok) { try { localStorage.setItem(PIN_KEY, v); } catch {} toast('Dispositivo collegato'); rerenderView(); }
+        else { sync.pin = ''; toast(r.error || 'Collegamento non riuscito'); rerenderView(); }
+      });
+      break;
+    }
+    case 'sync-now': pullSync().then(r => toast(r.ok ? 'Sincronizzato' : (r.error || 'Errore'))); break;
+    case 'sync-off': if (confirmSoft(el, 'Tocca di nuovo per confermare')) { sync.pin = ''; sync.ready = false; sync.snap = {}; sync.dirty.clear(); try { localStorage.removeItem(PIN_KEY); } catch {} rerenderView(); } break;
     case 'g-make': S.lastGroups = makeGroups(); save(); tone(700, 0, .12); rerenderView(); break;
     case 's-save-students': saveStudents(); rerenderView(); break;
     case 's-add-bell': { const last = S.bells[S.bells.length - 1]; S.bells.push({name: `${S.bells.filter(b => !isBreak(b)).length + 1}ª ora`, start: last?.end || '08:00', end: ''}); save(); rerenderView(); break; }
@@ -780,7 +887,7 @@ document.addEventListener('fullscreenchange', () => { if (!document.fullscreenEl
 /* ---------- Schermo sempre acceso ---------- */
 let wakeLock = null;
 async function keepAwake() { try { if ('wakeLock' in navigator && document.visibilityState === 'visible') wakeLock = await navigator.wakeLock.request('screen'); } catch {} }
-document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') { keepAwake(); loadRemote(); loadUpcoming(); } });
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') { keepAwake(); loadRemote(); loadUpcoming(); pullSync(); } else if (sync.dirty.size) pushSync(); });
 
 if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
   window.addEventListener('load', () => navigator.serviceWorker.register('./sw.js', {scope: './'}).catch(() => {}));
@@ -794,5 +901,8 @@ setInterval(tick, 1000);
 keepAwake();
 loadRemote();
 loadUpcoming();
+pullSync();
+setInterval(() => { if (document.visibilityState === 'visible') pullSync(); }, 30000);
+document.addEventListener('focusout', () => setTimeout(() => { if (refreshPending) refreshAfterSync(); }, 50));
 setInterval(() => { loadRemote(); loadBackgrounds(); loadUpcoming(); }, 5 * 60 * 1000);
 })();

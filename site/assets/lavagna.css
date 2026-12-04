@@ -84,6 +84,11 @@ textarea:focus,input:focus,select:focus{border-color:var(--aqua);outline:0}
 .today li.past{opacity:.38}
 .today li.now{background:var(--aqua);color:#06251f}
 .today li.now .t,.today li.now .n{color:#06251f}
+.today li.brk{font-size:.9em;font-weight:600;padding:.25em .8em;color:var(--yellow);background:rgba(245,197,66,.08);border:1px dashed rgba(245,197,66,.35)}
+.today li.brk .t{color:rgba(245,197,66,.75)}
+.today li.brk .n{color:rgba(245,197,66,.7)}
+.today li.brk.now{background:var(--yellow);color:#2b2205;border-style:solid}
+.today li.brk.now .t,.today li.brk.now .n{color:#2b2205}
 .hist-item{padding:.35em 0;border-top:1px solid var(--line)}
 .hist-item:first-child{border-top:0}
 

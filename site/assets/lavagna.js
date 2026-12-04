@@ -274,16 +274,20 @@ function todayHTML(now) {
   if (off) return `<p class="muted">Oggi niente lezioni: ${esc(off.name.toLowerCase())}.</p>`;
   if (!lessonsFor(day)) return '<p class="muted">Oggi niente lezioni.</p>';
   // Ore consecutive con la stessa materia diventano un solo blocco (es. Informatica 3ª-4ª).
+  // Gli intervalli compaiono solo tra due ore di lezione della giornata.
   const rows = [];
   for (const b of bellList()) {
-    if (b.brk) continue;
+    if (b.brk) { rows.push({brk: true, sub: b.name || 'Intervallo', s: b.s, e: b.e, start: b.start, end: b.end}); continue; }
     const sub = subjectOf(day, b); if (!sub) continue;
     const prev = rows[rows.length - 1];
-    if (prev && prev.sub === sub && prev.e === b.s) { prev.e = b.e; prev.end = b.end; prev.n++; }
+    if (prev && !prev.brk && prev.sub === sub && prev.e === b.s) { prev.e = b.e; prev.end = b.end; prev.n++; }
     else rows.push({sub, s: b.s, e: b.e, start: b.start, end: b.end, n: 1});
   }
+  while (rows.length && rows[0].brk) rows.shift();
+  while (rows.length && rows[rows.length - 1].brk) rows.pop();
   return `<ol class="today">${rows.map(r => {
     const st = secs >= r.e ? 'past' : secs >= r.s ? 'now' : '';
+    if (r.brk) return `<li class="brk ${st}"><span class="t">${esc(r.start)}</span><span class="s">${esc(r.sub)}</span><span class="n">fino alle ${esc(r.end)}</span></li>`;
     return `<li class="${st}"><span class="t">${esc(r.start)}</span><span class="s">${esc(r.sub)}</span>${r.n > 1 ? `<span class="n">${r.n} ore</span>` : ''}</li>`;
   }).join('')}</ol>`;
 }

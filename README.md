@@ -17,7 +17,8 @@ I moduli di pubblicazione scelgono automaticamente la categoria dalla sezione in
 
 Vista a schermo intero per la lavagna interattiva (Android o qualsiasi browser): si apre da **https://5ahub.it/lavagna.html** o dalla voce «Lavagna di classe» del menu. Dal browser della lavagna si può anche **installare come app** (menu → Installa app / Aggiungi a schermata Home).
 
-- **Schermo:** orologio, ora in corso con conto alla rovescia alla campanella, ora successiva, orario di oggi e prossimi impegni (Google Calendar in modalità agenda). Tiene lo schermo acceso.
+- **Schermo:** orologio, conti alla rovescia (vacanze, 100 giorni, gita, fine scuola, maturità), ora in corso con conto alla rovescia alla campanella, orario di oggi, verifiche e interrogazioni dei prossimi 3 giorni di scuola (da Notion) e prossimi impegni (Google Calendar in modalità agenda). Tiene lo schermo acceso.
+- **Verifica:** modalità a schermo intero con materia, ora di consegna e tempo rimasto; propone la materia della verifica di oggi e la fine dell'ora in corso.
 - **Estrai:** estrattore per le interrogazioni che non ripete nessuno finché non sono usciti tutti (giro); assenti del giorno con un tocco; «Annulla ultima».
 - **Timer:** conto alla rovescia con preset, ±1 minuto e suono finale; continua anche se si cambia strumento.
 - **Gruppi:** gruppi casuali bilanciati per numero di gruppi o persone per gruppo, esclusi gli assenti.
@@ -49,6 +50,8 @@ I video stanno in `site/assets/sfondi/` e sono elencati in `site/assets/sfondi/s
 3. pubblica: la lavagna se ne accorge da sola entro 5 minuti.
 
 In modalità «Automatico» si vede il video con le date di oggi; dalle impostazioni della lavagna si può anche scegliere un video fisso o nessuno. Il video parte senza audio: le due icone in basso a destra attivano l'audio e lo mettono a schermo intero.
+
+Le verifiche arrivano dalla funzione `notion-calendar` (`GET …/functions/v1/notion-calendar?upcoming=1`, pubblica e in sola lettura: giorno, ora, tipo, materia e titolo dei prossimi 14 giorni, come nei calendari Google pubblici). I giorni senza lezione 2026/27 sono in `NO_SCHOOL` dentro `site/assets/lavagna.js`.
 
 ## Pubblicazione su GitHub Pages
 

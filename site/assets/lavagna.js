@@ -41,7 +41,30 @@ const DEFAULTS = {
   lastGroups: [],
   timerLast: 600,
   bg: 'auto',            // 'auto' (per data), 'none' oppure il nome del file in assets/sfondi
+  // Conti alla rovescia sullo Schermo, dal calendario della classe 2026/27. pin = sempre visibile.
+  countdowns: [
+    {name: 'Vacanze di Natale', date: '2026-12-23'},
+    {name: '100 giorni', date: '2027-03-08'},
+    {name: 'Gita', date: '2027-03-16'},
+    {name: 'Fine della scuola', date: '2027-06-08'},
+    {name: 'Maturità · 1ª prova', date: '2027-06-16', pin: true}
+  ],
+  exam: null,             // modalità verifica in corso: {subject, start, end} (ISO)
 };
+// Giorni senza lezione 2026/27 (calendario della classe). Estremi inclusi.
+const NO_SCHOOL = [
+  {name: 'Ponte dell\'Immacolata', from: '2026-12-07', to: '2026-12-08'},
+  {name: 'Vacanze di Natale', from: '2026-12-23', to: '2027-01-06'},
+  {name: 'Carnevale', from: '2027-02-12', to: '2027-02-12'},
+  {name: 'Gita', from: '2027-03-16', to: '2027-03-19'},
+  {name: 'Vacanze di Pasqua', from: '2027-03-25', to: '2027-03-31'},
+  {name: 'Festa della Repubblica', from: '2027-06-02', to: '2027-06-02'},
+  {name: 'Vacanze estive', from: '2027-06-09', to: '2027-09-13'}
+];
+function noSchool(d) {
+  const k = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  return NO_SCHOOL.find(h => k >= h.from && k <= h.to) || null;
+}
 function load() {
   try {
     const raw = JSON.parse(localStorage.getItem(STORE) || '{}');
@@ -89,6 +112,7 @@ const P = {
   sound: '<path d="M11 5 6 9H3v6h3l5 4V5Z"/><path d="M15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13"/>',
   muted: '<path d="M11 5 6 9H3v6h3l5 4V5Z"/><path d="m16 9 6 6M22 9l-6 6"/>',
   shrink: '<path d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5"/>',
+  exam: '<path d="M9 3h6l1 2h3v16H5V5h3l1-2Z"/><path d="m9 13 2 2 4-4"/>',
   play: '<path d="M7 4v16l13-8L7 4Z" fill="currentColor"/>',
   pause: '<path d="M7 4h3v16H7zM14 4h3v16h-3z" fill="currentColor"/>',
   reset: '<path d="M4 11a8 8 0 1 1 2.3 5.7M4 20v-5h5"/>',
@@ -102,6 +126,7 @@ const VIEWS = [
   ['dash', 'dash', 'Schermo', 'Orologio, campanella e impegni della classe'],
   ['estrai', 'draw', 'Estrai', 'Estrattore equo per le interrogazioni'],
   ['timer', 'timer', 'Timer', 'Conto alla rovescia'],
+  ['verifica', 'exam', 'Verifica', 'Modalità verifica'],
   ['gruppi', 'groups', 'Gruppi', 'Gruppi casuali bilanciati'],
   ['impostazioni', 'settings', 'Impostazioni', 'Studenti, orario e backup']
 ];
@@ -164,7 +189,7 @@ function shell() {
   return `<div class="board">
   <nav class="rail" aria-label="Strumenti">
     <div class="rail-brand"><span>5A</span></div>
-    ${VIEWS.slice(0, 4).map(([r, ic, t]) => `<button class="rail-btn ${route === r ? 'on' : ''}" data-go="${r}" ${route === r ? 'aria-current="page"' : ''}>${icon(ic)}${t}</button>`).join('')}
+    ${VIEWS.slice(0, 5).map(([r, ic, t]) => `<button class="rail-btn ${route === r ? 'on' : ''}" data-go="${r}" ${route === r ? 'aria-current="page"' : ''}>${icon(ic)}${t}</button>`).join('')}
     <div class="rail-space"></div>
     <button class="rail-btn ${route === 'impostazioni' ? 'on' : ''}" data-go="impostazioni">${icon('settings')}Impostazioni</button>
     <a class="rail-btn" href="./" title="Torna a 5AHub">${icon('back')}Sito</a>
@@ -202,8 +227,9 @@ function periodHTML(now) {
   let bells = bellList();
   if (lessonsFor(day)) { let last = -1; bells.forEach((b, k) => { if (!b.brk && subjectOf(day, b)) last = k; }); bells = bells.slice(0, last + 1); }
   const anyTimetable = Object.keys(S.timetable).some(d => lessonsFor(d));
-  if (day === 0 || !bells.length || (anyTimetable && !lessonsFor(day))) {
-    return `<div class="period"><div><div class="eyebrow">Oggi</div><div class="period-name">Niente lezioni</div><div class="period-meta">Goditi la giornata.</div></div></div>`;
+  const off = noSchool(now);
+  if (day === 0 || off || !bells.length || (anyTimetable && !lessonsFor(day))) {
+    return `<div class="period"><div><div class="eyebrow">Oggi</div><div class="period-name">Niente lezioni</div><div class="period-meta">${esc(off ? off.name : 'Goditi la giornata.')}</div></div></div>`;
   }
   const lessons = bells.filter(b => !b.brk);
   const cur = bells.find(b => secs >= b.s && secs < b.e);
@@ -241,6 +267,8 @@ function agendaUrl() {
 function todayHTML(now) {
   const day = now.getDay();
   const secs = now.getHours() * 3600 + now.getMinutes() * 60 + now.getSeconds();
+  const off = noSchool(now);
+  if (off) return `<p class="muted">Oggi niente lezioni: ${esc(off.name.toLowerCase())}.</p>`;
   if (!lessonsFor(day)) return '<p class="muted">Oggi niente lezioni.</p>';
   // Ore consecutive con la stessa materia diventano un solo blocco (es. Informatica 3ª-4ª).
   const rows = [];
@@ -256,15 +284,72 @@ function todayHTML(now) {
     return `<li class="${st}"><span class="t">${esc(r.start)}</span><span class="s">${esc(r.sub)}</span>${r.n > 1 ? `<span class="n">${r.n} ore</span>` : ''}</li>`;
   }).join('')}</ol>`;
 }
+const dayStart = d => new Date(d.getFullYear(), d.getMonth(), d.getDate());
+const isoDay = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+function daysUntil(iso) {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso || ''); if (!m) return null;
+  return Math.round((new Date(+m[1], +m[2] - 1, +m[3]) - dayStart(new Date())) / 86400000);
+}
+function countdownsHTML() {
+  const all = (S.countdowns || []).map(c => ({...c, n: daysUntil(c.date)})).filter(c => c.name && c.n !== null && c.n >= 0).sort((a, b) => a.n - b.n);
+  const pinned = all.filter(c => c.pin).slice(0, 3);
+  const list = [...all.filter(c => !c.pin).slice(0, 3 - pinned.length), ...pinned].sort((a, b) => a.n - b.n);
+  return list.map(c => `<div class="cd ${c.pin ? 'pin' : ''}"><b>${c.n === 0 ? 'Oggi' : c.n}</b><span>${c.n === 0 ? '' : c.n === 1 ? 'giorno' : 'giorni'}</span><small>${esc(c.name)}</small></div>`).join('');
+}
+
+/* Verifiche e interrogazioni dei prossimi 3 giorni di scuola, da Notion (funzione notion-calendar). */
+const TEST_KINDS = /^(verifica|interrogazione)$/i;
+let upcoming = null;        // null = non ancora caricato; [] = nessun impegno
+let upcomingError = false;
+function schoolDays(n) {
+  const out = []; const d = dayStart(new Date());
+  for (let i = 0; i < 21 && out.length < n; i++, d.setDate(d.getDate() + 1)) {
+    const wd = d.getDay();
+    if (wd !== 0 && !noSchool(d) && (lessonsFor(wd) || !Object.keys(S.timetable).some(k => lessonsFor(k)))) out.push(isoDay(d));
+  }
+  return out;
+}
+function dayLabelShort(iso) {
+  const n = daysUntil(iso);
+  if (n === 0) return 'Oggi';
+  if (n === 1) return 'Domani';
+  const [y, m, d] = iso.split('-').map(Number);
+  const t = new Date(y, m - 1, d).toLocaleDateString('it-IT', {weekday: 'short', day: 'numeric'});
+  return t.charAt(0).toUpperCase() + t.slice(1);
+}
+function nextTests() {
+  const days = schoolDays(3);
+  return (upcoming || []).filter(x => TEST_KINDS.test(x.kind || '') && days.includes(x.day));
+}
+function testsHTML() {
+  if (upcoming === null) return `<p class="muted">${upcomingError ? 'Calendario delle verifiche non raggiungibile.' : 'Caricamento…'}</p>`;
+  const list = nextTests();
+  if (!list.length) return '<p class="muted">Nessuna verifica nei prossimi 3 giorni di scuola.</p>';
+  const shown = list.slice(0, 4);
+  return `<ul class="tests">${shown.map(x => `<li><span class="when">${esc(dayLabelShort(x.day))}${x.time ? ` · ${esc(x.time)}` : ''}</span><span class="what"><b>${esc(x.kind)} di ${esc(x.subject)}</b>${x.title ? ` — ${esc(x.title)}` : ''}</span></li>`).join('')}</ul>${list.length > shown.length ? `<p class="muted" style="margin-top:.4em">e altre ${list.length - shown.length}</p>` : ''}`;
+}
+async function loadUpcoming() {
+  if (!LIVE) return;
+  try {
+    const r = await fetch(config.supabaseUrl.replace(/\/$/, '') + '/functions/v1/notion-calendar?upcoming=1', {cache: 'no-cache'});
+    const data = await r.json();
+    if (!r.ok || !data.ok || !Array.isArray(data.items)) throw Error(data.error || r.status);
+    upcoming = data.items.filter(x => x && /^\d{4}-\d{2}-\d{2}$/.test(x.day)).map(x => ({day: x.day, time: /^\d{2}:\d{2}$/.test(x.time || '') ? x.time : '', kind: String(x.kind || ''), subject: String(x.subject || ''), title: String(x.title || '')}));
+    upcomingError = false;
+  } catch (e) { console.warn('Verifiche non disponibili', e); upcomingError = true; }
+  const box = document.querySelector('#d-tests'); if (box) box.innerHTML = testsHTML();
+}
+
 function dashHTML() {
   const url = agendaUrl();
   return `<div class="dash">
     <div class="dash-left">
-      <div class="clock-card"><div class="eyebrow">Classe ${esc(config.className || '5A')} · ${esc(config.academicYear || '')}</div><div class="big-time" id="d-time"></div><div class="big-date" id="d-date"></div>${currentBackground() ? videoControls() : ''}</div>
+      <div class="clock-card"><div class="eyebrow">Classe ${esc(config.className || '5A')} · ${esc(config.academicYear || '')}</div><div class="big-time" id="d-time"></div><div class="big-date" id="d-date"></div><div class="countdowns" id="d-count">${countdownsHTML()}</div>${currentBackground() ? videoControls() : ''}</div>
       <div class="panel" id="d-period"></div>
     </div>
     <div class="dash-right">
       <div class="panel"><h2>Oggi</h2><div id="d-today">${todayHTML(new Date())}</div></div>
+      <div class="panel"><h2>Verifiche in arrivo</h2><div id="d-tests">${testsHTML()}</div></div>
       <div class="panel agenda"><h2>Prossimi impegni</h2><div class="frame" id="d-agenda">${url ? `<iframe title="Prossimi impegni della classe" src="${esc(url)}" referrerpolicy="strict-origin-when-cross-origin"></iframe>` : '<div class="empty">Calendario non configurato.</div>'}</div></div>
     </div></div>`;
 }
@@ -286,11 +371,13 @@ function tick() {
   const now = new Date();
   const hm = `${pad(now.getHours())}:${pad(now.getMinutes())}`;
   const mini = document.querySelector('#mini-clock'); if (mini) mini.textContent = hm;
+  examTick();
   if (route !== 'dash') return;
   const t = document.querySelector('#d-time'); if (t) t.innerHTML = `${hm}<small>${pad(now.getSeconds())}</small>`;
   const d = document.querySelector('#d-date'); if (d) { const t2 = now.toLocaleDateString('it-IT', {weekday: 'long', day: 'numeric', month: 'long'}); d.textContent = t2.charAt(0).toUpperCase() + t2.slice(1); }
   const p = document.querySelector('#d-period'); if (p) p.innerHTML = periodHTML(now);
   const td = document.querySelector('#d-today'); if (td && now.getSeconds() === 0) td.innerHTML = todayHTML(now);
+  if (now.getSeconds() === 0) { const c = document.querySelector('#d-count'); if (c) c.innerHTML = countdownsHTML(); const t2 = document.querySelector('#d-tests'); if (t2) t2.innerHTML = testsHTML(); }
 }
 
 /* ---------- 2. Estrattore equo ---------- */
@@ -400,6 +487,84 @@ function timerTick() {
 }
 function timerSet(sec) { clearInterval(T.iv); Object.assign(T, {total: sec, left: sec, running: false, finished: false}); S.timerLast = sec; save(); }
 
+/* ---------- 4b. Modalità verifica ---------- */
+let examDraft = null;   // {subject, end: 'HH:MM'} mentre si prepara
+let examRang = false;
+const hhmm = sec => `${pad(Math.floor(sec / 3600) % 24)}:${pad(Math.floor(sec % 3600 / 60))}`;
+function lessonEnds() {
+  // Fine dell'ora in corso (o della prossima, se siamo in pausa) e dell'ora successiva.
+  const now = new Date(), day = now.getDay();
+  const secs = now.getHours() * 3600 + now.getMinutes() * 60;
+  const lessons = bellList().filter(b => !b.brk && (!lessonsFor(day) || subjectOf(day, b)));
+  const i = lessons.findIndex(b => b.e > secs);
+  return i < 0 ? [] : lessons.slice(i, i + 2).map(b => ({end: b.end, sub: subjectOf(day, b)}));
+}
+function examSubjects() {
+  const day = new Date().getDay();
+  const today = (upcoming || []).filter(x => TEST_KINDS.test(x.kind) && daysUntil(x.day) === 0).map(x => x.subject);
+  const ends = lessonEnds();
+  const lesson = ends[0]?.sub ? [ends[0].sub] : [];
+  const all = Object.values(S.timetable[day] || {}).map(x => String(x || '').trim()).filter(Boolean);
+  return [...new Set([...today, ...lesson, ...all])].slice(0, 8);
+}
+function newDraft() {
+  const ends = lessonEnds();
+  const subs = examSubjects();
+  const now = new Date();
+  const fallback = hhmm(now.getHours() * 3600 + now.getMinutes() * 60 + 3600);
+  return {subject: subs[0] || '', end: ends[0]?.end || fallback};
+}
+function examEndDate(hm) {
+  const [h, m] = hm.split(':').map(Number);
+  const d = new Date(); d.setHours(h, m, 0, 0);
+  if (d <= new Date()) d.setDate(d.getDate() + 1);
+  return d;
+}
+function examHTML() {
+  if (S.exam) {
+    const end = new Date(S.exam.end);
+    return `<div class="exam" id="exam">
+      <div class="eyebrow">Verifica in corso</div>
+      <div class="exam-subject">${esc(S.exam.subject || 'Verifica')}</div>
+      <div class="exam-due">Consegna alle <b>${pad(end.getHours())}:${pad(end.getMinutes())}</b></div>
+      <div class="exam-left" id="x-left"></div>
+      <div class="exam-bar"><i id="x-bar"></i></div>
+      <div class="exam-foot"><span class="exam-now" id="x-now"></span>
+        <div class="row"><button class="btn small ghost" data-act="x-more">+5 min</button><button class="btn small danger" data-act="x-stop">Termina</button></div></div>
+    </div>`;
+  }
+  examDraft ||= newDraft();
+  const ends = lessonEnds();
+  const quick = [
+    ...ends.map((e, i) => [e.end, i === 0 ? `Fine di quest'ora · ${e.end}` : `Fine dell'ora dopo · ${e.end}`]),
+    ...[30, 60].map(m => { const d = new Date(Date.now() + m * 60000); const v = `${pad(d.getHours())}:${pad(d.getMinutes())}`; return [v, `Tra ${m} minuti · ${v}`]; })
+  ];
+  const subs = examSubjects();
+  return `<div class="exam-setup">
+    <div class="panel"><h2>Materia</h2>
+      <div class="row">${subs.map(x => `<button class="btn small ${examDraft.subject === x ? 'sel' : ''}" data-act="x-sub" data-sub="${esc(x)}">${esc(x)}</button>`).join('')}</div>
+      <input type="text" id="x-subject" maxlength="40" value="${esc(examDraft.subject)}" placeholder="Oppure scrivi la materia" style="margin-top:12px" aria-label="Materia"></div>
+    <div class="panel"><h2>Consegna</h2>
+      <div class="row">${quick.map(([v, t]) => `<button class="btn small ${examDraft.end === v ? 'sel' : ''}" data-act="x-end" data-end="${v}">${esc(t)}</button>`).join('')}</div>
+      <div class="row" style="margin-top:16px;justify-content:center"><button class="btn" data-act="x-adj" data-min="-5">−5 min</button><div class="x-time">${esc(examDraft.end)}</div><button class="btn" data-act="x-adj" data-min="5">+5 min</button></div></div>
+    <div class="row" style="justify-content:center"><button class="btn huge primary" data-act="x-start">${icon('exam', 34)} Inizia la verifica</button></div>
+    <p class="hint" style="text-align:center">Durante la verifica la lavagna mostra solo materia, ora di consegna e tempo rimasto.</p>
+  </div>`;
+}
+function examTick() {
+  if (route !== 'verifica' || !S.exam) return;
+  const now = Date.now(), start = new Date(S.exam.start).getTime(), end = new Date(S.exam.end).getTime();
+  const left = (end - now) / 1000;
+  const el = document.querySelector('#x-left'); if (!el) return;
+  const over = left <= 0;
+  el.textContent = over ? 'Tempo scaduto' : fmtDur(left);
+  document.querySelector('#exam').classList.toggle('over', over);
+  document.querySelector('#exam').classList.toggle('last', !over && left <= 300);
+  document.querySelector('#x-bar').style.width = Math.min(100, Math.max(0, (now - start) / (end - start) * 100)).toFixed(2) + '%';
+  const d = new Date(); document.querySelector('#x-now').textContent = `Ora: ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+  if (over && !examRang) { examRang = true; [0, .45, .9].forEach(t => tone(660, t, .35, .3)); }
+}
+
 /* ---------- 4. Gruppi ---------- */
 function makeGroups() {
   const people = shuffle(presentStudents());
@@ -438,6 +603,9 @@ function settingsHTML() {
     <div class="panel"><h2>Interrogazioni</h2><p class="muted">${S.drawn.length} già estratti nel giro corrente · ${S.history.length} estrazioni nello storico.</p>
       ${S.history.length ? `<div style="max-height:220px;overflow:auto;margin-top:.8em">${S.history.slice(0, 40).map(h => `<div class="hist-item"><b>${esc(h.name)}</b> <span class="muted">· ${esc(new Date(h.at).toLocaleString('it-IT', {weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit'}))}</span></div>`).join('')}</div>` : ''}
       <div class="row" style="margin-top:1em"><button class="btn small danger" data-act="new-round">Ricomincia il giro</button><button class="btn small danger" data-act="s-clear-history">Cancella storico</button></div></div>
+    <div class="panel"><h2>Conti alla rovescia</h2><p class="muted">Sullo Schermo compaiono i 3 più vicini; quelli con la stella restano sempre.</p>
+      <div class="bells" style="margin-top:.8em">${(S.countdowns || []).map((c, i) => `<div class="cd-row"><input type="text" data-cd="${i}" data-k="name" value="${esc(c.name)}" maxlength="30" aria-label="Nome"><input type="date" data-cd="${i}" data-k="date" value="${esc(c.date)}" aria-label="Data"><button class="btn icon small ${c.pin ? 'sel' : ''}" data-act="cd-pin" data-i="${i}" aria-label="Sempre visibile" title="Sempre visibile">★</button><button class="btn icon small danger" data-act="cd-del" data-i="${i}" aria-label="Elimina">×</button></div>`).join('')}</div>
+      <div class="row" style="margin-top:1em"><button class="btn small" data-act="cd-add">+ Aggiungi</button><button class="btn small ghost" data-act="cd-reset">Ripristina calendario 5A</button></div></div>
     <div class="panel"><h2>Video di sfondo</h2><p class="muted">Compare dietro lo schermo principale.</p>
       <div class="row" style="margin-top:1em">${[['auto', 'Automatico (per data)'], ...backgrounds.map(b => [b.file, b.titolo]), ['none', 'Nessuno']].map(([k, t]) => `<button class="btn small ${(S.bg || 'auto') === k ? 'sel' : ''}" data-act="bg-set" data-bg="${esc(k)}">${esc(t)}</button>`).join('')}</div>
       <p class="hint">${backgrounds.length ? `Oggi: ${esc(currentBackground()?.titolo || 'nessun video')}.` : 'Nessun video in assets/sfondi.'} Per cambiarlo: copia il nuovo .mp4 nella cartella <b>site/assets/sfondi</b> e aggiungilo in <b>sfondi.json</b>, con le date in cui deve comparire.</p></div>
@@ -455,8 +623,13 @@ function saveStudents() {
 }
 
 /* ---------- Tabelle viste ---------- */
-const VIEW_HTML = {dash: dashHTML, estrai: drawHTML, timer: timerHTML, gruppi: groupsHTML, impostazioni: settingsHTML};
+const VIEW_HTML = {dash: dashHTML, estrai: drawHTML, timer: timerHTML, verifica: examHTML, gruppi: groupsHTML, impostazioni: settingsHTML};
 const MOUNT = {
+  verifica() {
+    document.body.classList.toggle('exam-mode', !!S.exam);
+    examTick();
+    return () => document.body.classList.remove('exam-mode');
+  },
   impostazioni() {
     return () => { const box = document.querySelector('#s-students'); if (box && box.value.trim() !== S.students.join('\n')) saveStudents(); };
   }
@@ -496,6 +669,21 @@ root.addEventListener('click', e => {
     }
     case 'g-mode': S.groupMode = el.dataset.mode; S.groupN = S.groupMode === 'groups' ? 4 : 3; save(); rerenderView(); break;
     case 'g-step': S.groupN = Math.max(S.groupMode === 'groups' ? 2 : 2, Math.min(15, S.groupN + +el.dataset.d)); save(); rerenderView(); break;
+    case 'x-sub': examDraft.subject = el.dataset.sub; rerenderView(); break;
+    case 'x-end': examDraft.end = el.dataset.end; rerenderView(); break;
+    case 'x-adj': { const [h, m] = examDraft.end.split(':').map(Number); const v = ((h * 60 + m + +el.dataset.min) % 1440 + 1440) % 1440; examDraft.end = `${pad(Math.floor(v / 60))}:${pad(v % 60)}`; rerenderView(); break; }
+    case 'x-start': {
+      const typed = document.querySelector('#x-subject')?.value.trim();
+      const end = examEndDate(examDraft.end);
+      S.exam = {subject: (typed || examDraft.subject || 'Verifica').slice(0, 40), start: new Date().toISOString(), end: end.toISOString()};
+      save(); examRang = false; examDraft = null; audio(); rerenderView(); break;
+    }
+    case 'x-more': if (S.exam) { S.exam.end = new Date(new Date(S.exam.end).getTime() + 5 * 60000).toISOString(); examRang = false; save(); rerenderView(); } break;
+    case 'x-stop': if (confirmSoft(el, 'Tocca ancora')) { S.exam = null; save(); rerenderView(); } break;
+    case 'cd-add': S.countdowns.push({name: 'Nuovo evento', date: isoDay(new Date(Date.now() + 7 * 86400000))}); save(); rerenderView(); break;
+    case 'cd-del': S.countdowns.splice(+el.dataset.i, 1); save(); rerenderView(); break;
+    case 'cd-pin': { const c = S.countdowns[+el.dataset.i]; if (c) { c.pin = !c.pin; save(); rerenderView(); } break; }
+    case 'cd-reset': if (confirmSoft(el, 'Tocca di nuovo per confermare')) { S.countdowns = structuredClone(DEFAULTS.countdowns); save(); rerenderView(); } break;
     case 'g-make': S.lastGroups = makeGroups(); save(); tone(700, 0, .12); rerenderView(); break;
     case 's-save-students': saveStudents(); rerenderView(); break;
     case 's-add-bell': { const last = S.bells[S.bells.length - 1]; S.bells.push({name: `${S.bells.filter(b => !isBreak(b)).length + 1}ª ora`, start: last?.end || '08:00', end: ''}); save(); rerenderView(); break; }
@@ -516,6 +704,7 @@ function confirmSoft(el, text) {
   setTimeout(() => { if (el.isConnected) { el.innerHTML = prev; delete el.dataset.armed; } }, 3000);
   return false;
 }
+root.addEventListener('input', e => { if (e.target.id === 'x-subject' && examDraft) examDraft.subject = e.target.value; });
 root.addEventListener('change', e => {
   const t = e.target;
   if (t.id === 's-import') {
@@ -528,6 +717,7 @@ root.addEventListener('change', e => {
     }).catch(() => toast('File non valido'));
     return;
   }
+  if (t.dataset.cd !== undefined) { const c = S.countdowns[+t.dataset.cd]; if (c) { c[t.dataset.k] = t.dataset.k === 'name' ? t.value.trim().slice(0, 30) : t.value; save(); } return; }
   if (t.dataset.bell !== undefined) { const b = S.bells[+t.dataset.bell]; if (b) { b[t.dataset.k] = t.value; save(); if (t.dataset.k !== 'end') rerenderView(); } return; }
   if (t.dataset.ttDay) { const d = t.dataset.ttDay; S.timetable[d] ||= {}; S.timetable[d][t.dataset.ttBell] = t.value.trim().slice(0, 40); save(); return; }
 });
@@ -545,16 +735,19 @@ document.addEventListener('fullscreenchange', () => { if (!document.fullscreenEl
 /* ---------- Schermo sempre acceso ---------- */
 let wakeLock = null;
 async function keepAwake() { try { if ('wakeLock' in navigator && document.visibilityState === 'visible') wakeLock = await navigator.wakeLock.request('screen'); } catch {} }
-document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') { keepAwake(); loadRemote(); } });
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') { keepAwake(); loadRemote(); loadUpcoming(); } });
 
 if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
   window.addEventListener('load', () => navigator.serviceWorker.register('./sw.js', {scope: './'}).catch(() => {}));
 }
 
+if (S.exam && Date.now() - new Date(S.exam.end).getTime() > 3600000) { S.exam = null; save(); }
+if (S.exam && !location.hash) location.hash = '#/verifica';
 render();
 loadBackgrounds();
 setInterval(tick, 1000);
 keepAwake();
 loadRemote();
-setInterval(() => { loadRemote(); loadBackgrounds(); }, 5 * 60 * 1000);
+loadUpcoming();
+setInterval(() => { loadRemote(); loadBackgrounds(); loadUpcoming(); }, 5 * 60 * 1000);
 })();

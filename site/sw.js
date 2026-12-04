@@ -1,7 +1,7 @@
 /* 5AHub — applicazione installabile / supporto offline e push (ricezione di Web Push) */
-const CACHE_NAME='5ahub-shell-v11-captcha-20261201';
+const CACHE_NAME='5ahub-shell-v12-lavagna-20261204';
 const SCOPE=new URL(self.registration.scope);
-const SHELL=['./','./index.html','./assets/style.css','./assets/app.js','./assets/push.js','./config.js','./manifest.webmanifest','./assets/icon-192.png','./assets/icon-512.png','./assets/badge-96.png','./assets/favicon.svg'];
+const SHELL=['./','./index.html','./assets/style.css','./assets/app.js','./assets/push.js','./config.js','./lavagna.html','./assets/lavagna.css','./assets/lavagna.js','./manifest.webmanifest','./assets/icon-192.png','./assets/icon-512.png','./assets/badge-96.png','./assets/favicon.svg'];
 self.addEventListener('install',event=>{
  event.waitUntil((async()=>{
   const cache=await caches.open(CACHE_NAME);
@@ -24,6 +24,8 @@ self.addEventListener('fetch',event=>{
  if(request.method!=='GET')return;
  const url=new URL(request.url);
  if(url.origin!==self.location.origin||!url.pathname.startsWith(SCOPE.pathname))return;
+ // I video di sfondo vanno in streaming direttamente dalla rete (richieste Range), senza cache.
+ if(/\.(?:mp4|webm)$/i.test(url.pathname)||url.pathname.endsWith('/sfondi.json'))return;
  event.respondWith((async()=>{
   try {
    const response=await fetch(request);

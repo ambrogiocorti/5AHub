@@ -1,4 +1,4 @@
-/* 5AHub Lavagna | strumenti per la lavagna interattiva della classe.
+/* 5AHub Lavagna | schermo, estrattore, timer e gruppi per la lavagna interattiva della classe.
    Elenco studenti, orario e storico restano solo nel browser della lavagna (localStorage):
    nessun nome viene pubblicato online. */
 (() => {
@@ -36,18 +36,16 @@ const DEFAULTS = {
   drawn: [],              // nomi già interrogati nel giro corrente
   history: [],            // [{name, at}]
   absent: {date: '', names: []},
-  noiseLimit: 62,
   groupMode: 'groups',
   groupN: 4,
   lastGroups: [],
   timerLast: 600,
   bg: 'auto',            // 'auto' (per data), 'none' oppure il nome del file in assets/sfondi
-  game: {p1: 'Squadra Blu', p2: 'Squadra Verde', level: 'facile', target: 10}
 };
 function load() {
   try {
     const raw = JSON.parse(localStorage.getItem(STORE) || '{}');
-    const merged = {...structuredClone(DEFAULTS), ...raw, game: {...DEFAULTS.game, ...(raw.game || {})}};
+    const merged = {...structuredClone(DEFAULTS), ...raw};
     if (!raw.timetable || !Object.keys(raw.timetable).length) { merged.timetable = structuredClone(DEFAULTS.timetable); merged.bells = structuredClone(DEFAULTS.bells); }
     return merged;
   } catch { return structuredClone(DEFAULTS); }
@@ -83,10 +81,8 @@ function tone(freq, at, dur, vol = .25) {
 const P = {
   dash: '<rect x="3" y="4" width="18" height="16" rx="3"/><path d="M12 8v4l3 2"/>',
   draw: '<rect x="3" y="3" width="18" height="18" rx="4"/><circle cx="8.5" cy="8.5" r="1.3" fill="currentColor"/><circle cx="15.5" cy="15.5" r="1.3" fill="currentColor"/><circle cx="15.5" cy="8.5" r="1.3" fill="currentColor"/><circle cx="8.5" cy="15.5" r="1.3" fill="currentColor"/><circle cx="12" cy="12" r="1.3" fill="currentColor"/>',
-  noise: '<rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v4M8 22h8"/>',
   timer: '<circle cx="12" cy="13" r="8"/><path d="M12 9v4l2.5 2.5M9 2h6M19 5l1.5 1.5"/>',
   groups: '<circle cx="8" cy="8" r="3"/><circle cx="17" cy="9" r="2.5"/><path d="M2 20c0-3.3 2.7-6 6-6s6 2.7 6 6M14 15.5c.9-.6 1.9-.9 3-.9 2.8 0 5 2.2 5 5"/>',
-  game: '<path d="M6 8h12a4 4 0 0 1 4 4v3a3 3 0 0 1-5.4 1.8L15 15H9l-1.6 1.8A3 3 0 0 1 2 15v-3a4 4 0 0 1 4-4Z"/><path d="M7 11v3M5.5 12.5h3M15.5 11.5h.01M18 13.5h.01"/>',
   settings: '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.9l.1.1-1.9 1.9-.1-.1a1.7 1.7 0 0 0-1.9-.3l-1.1.5V21h-2.7v-2.1l-1.1-.5a1.7 1.7 0 0 0-1.9.3l-.1.1-1.9-1.9.1-.1A1.7 1.7 0 0 0 7.5 15L7 14H5v-4h2l.5-1a1.7 1.7 0 0 0-.3-1.9l-.1-.1L9 5.1l.1.1A1.7 1.7 0 0 0 11 5.5l1-.5V3h3v2l1 .5a1.7 1.7 0 0 0 1.9-.3l.1-.1L20 7l-.1.1A1.7 1.7 0 0 0 19.5 9l.5 1h2v4h-2l-.6 1Z"/>',
   full: '<path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/>',
   back: '<path d="M19 12H5m7-7-7 7 7 7"/>',
@@ -102,10 +98,8 @@ const icon = (n, s = 24) => `<svg width="${s}" height="${s}" viewBox="0 0 24 24"
 const VIEWS = [
   ['dash', 'dash', 'Schermo', 'Orologio, campanella e impegni della classe'],
   ['estrai', 'draw', 'Estrai', 'Estrattore equo per le interrogazioni'],
-  ['rumore', 'noise', 'Rumore', 'Fonometro di classe'],
   ['timer', 'timer', 'Timer', 'Conto alla rovescia'],
   ['gruppi', 'groups', 'Gruppi', 'Gruppi casuali bilanciati'],
-  ['gioco', 'game', 'Sfida', 'Sfida di calcolo a due, multi-touch'],
   ['impostazioni', 'settings', 'Impostazioni', 'Studenti, orario e backup']
 ];
 let route = 'dash';
@@ -165,7 +159,7 @@ function shell() {
   return `<div class="board">
   <nav class="rail" aria-label="Strumenti">
     <div class="rail-brand"><span>5A</span></div>
-    ${VIEWS.slice(0, 6).map(([r, ic, t]) => `<button class="rail-btn ${route === r ? 'on' : ''}" data-go="${r}" ${route === r ? 'aria-current="page"' : ''}>${icon(ic)}${t}</button>`).join('')}
+    ${VIEWS.slice(0, 4).map(([r, ic, t]) => `<button class="rail-btn ${route === r ? 'on' : ''}" data-go="${r}" ${route === r ? 'aria-current="page"' : ''}>${icon(ic)}${t}</button>`).join('')}
     <div class="rail-space"></div>
     <button class="rail-btn ${route === 'impostazioni' ? 'on' : ''}" data-go="impostazioni">${icon('settings')}Impostazioni</button>
     <a class="rail-btn" href="./" title="Torna a 5AHub">${icon('back')}Sito</a>
@@ -225,7 +219,6 @@ function periodHTML(now) {
   return `<div class="period"><div><div class="eyebrow">Fine giornata</div><div class="period-name">Lezioni finite</div><div class="period-meta">${lessons.length} ore oggi. Buon pomeriggio!</div></div></div>`;
 }
 let calendarSources = [];
-let news = [];
 function agendaUrl() {
   const base = config.googleCalendarEmbed;
   if (!base) return '';
@@ -239,10 +232,23 @@ function agendaUrl() {
     return u.toString();
   } catch { return ''; }
 }
-function newsHTML() {
-  if (!db) return '<p class="muted">Collegamento al portale non configurato.</p>';
-  if (!news.length) return '<p class="muted">Nessuna comunicazione recente.</p>';
-  return news.map(n => `<div class="news-item"><h3>${esc(n.title)}</h3>${n.body ? `<p>${esc(n.body)}</p>` : ''}</div>`).join('');
+function todayHTML(now) {
+  const day = now.getDay();
+  const secs = now.getHours() * 3600 + now.getMinutes() * 60 + now.getSeconds();
+  if (!lessonsFor(day)) return '<p class="muted">Oggi niente lezioni.</p>';
+  // Ore consecutive con la stessa materia diventano un solo blocco (es. Informatica 3ª-4ª).
+  const rows = [];
+  for (const b of bellList()) {
+    if (b.brk) continue;
+    const sub = subjectOf(day, b); if (!sub) continue;
+    const prev = rows[rows.length - 1];
+    if (prev && prev.sub === sub && prev.e === b.s) { prev.e = b.e; prev.end = b.end; prev.n++; }
+    else rows.push({sub, s: b.s, e: b.e, start: b.start, end: b.end, n: 1});
+  }
+  return `<ol class="today">${rows.map(r => {
+    const st = secs >= r.e ? 'past' : secs >= r.s ? 'now' : '';
+    return `<li class="${st}"><span class="t">${esc(r.start)}</span><span class="s">${esc(r.sub)}</span>${r.n > 1 ? `<span class="n">${r.n} ore</span>` : ''}</li>`;
+  }).join('')}</ol>`;
 }
 function dashHTML() {
   const url = agendaUrl();
@@ -252,17 +258,14 @@ function dashHTML() {
       <div class="panel" id="d-period"></div>
     </div>
     <div class="dash-right">
+      <div class="panel"><h2>Oggi</h2><div id="d-today">${todayHTML(new Date())}</div></div>
       <div class="panel agenda"><h2>Prossimi impegni</h2><div class="frame" id="d-agenda">${url ? `<iframe title="Prossimi impegni della classe" src="${esc(url)}" referrerpolicy="strict-origin-when-cross-origin"></iframe>` : '<div class="empty">Calendario non configurato.</div>'}</div></div>
-      <div class="panel news"><h2>Comunicazioni</h2><div id="d-news">${newsHTML()}</div></div>
     </div></div>`;
 }
 async function loadRemote() {
   if (!db) return;
   try {
-    const [src, posts] = await Promise.all([
-      db.from('hub_calendar_sources').select('subject,calendar_id,color').order('subject'),
-      db.from('hub_posts').select('title,body,created_at').eq('kind', 'announcement').order('created_at', {ascending: false}).limit(4)
-    ]);
+    const src = await db.from('hub_calendar_sources').select('subject,calendar_id,color').order('subject');
     if (!src.error) {
       const next = (src.data || []).filter(x => x.calendar_id && /^#[0-9a-f]{6}$/i.test(x.color));
       if (JSON.stringify(next) !== JSON.stringify(calendarSources)) {
@@ -271,7 +274,6 @@ async function loadRemote() {
         if (frame) frame.src = agendaUrl();
       }
     }
-    if (!posts.error) { news = posts.data || []; const box = document.querySelector('#d-news'); if (box) box.innerHTML = newsHTML(); }
   } catch (e) { console.warn('Dati del portale non disponibili', e); }
 }
 function tick() {
@@ -282,6 +284,7 @@ function tick() {
   const t = document.querySelector('#d-time'); if (t) t.innerHTML = `${hm}<small>${pad(now.getSeconds())}</small>`;
   const d = document.querySelector('#d-date'); if (d) { const t2 = now.toLocaleDateString('it-IT', {weekday: 'long', day: 'numeric', month: 'long'}); d.textContent = t2.charAt(0).toUpperCase() + t2.slice(1); }
   const p = document.querySelector('#d-period'); if (p) p.innerHTML = periodHTML(now);
+  const td = document.querySelector('#d-today'); if (td && now.getSeconds() === 0) td.innerHTML = todayHTML(now);
 }
 
 /* ---------- 2. Estrattore equo ---------- */
@@ -341,72 +344,7 @@ function doDraw() {
   step();
 }
 
-/* ---------- 3. Fonometro ---------- */
-function noiseHTML() {
-  return `<div class="noise">
-    <div class="light" id="n-light">
-      <div class="lamp-stack"><div class="lamp r" id="l-r"></div><div class="lamp y" id="l-y"></div><div class="lamp g" id="l-g"></div></div>
-      <div class="light-text" id="n-text">Fonometro spento</div>
-      <button class="btn huge primary" data-act="noise-toggle" id="n-btn">${icon('noise', 34)} Accendi</button>
-    </div>
-    <div class="panel meter">
-      <div class="meter-bar"><div class="meter-fill" id="n-fill"></div><div class="meter-mark warn" id="n-warn"><span>Attenzione</span></div><div class="meter-mark" id="n-mark"><span>Limite</span></div></div>
-      <div><div class="row" style="justify-content:space-between"><b>Limite di rumore</b><span class="muted">più a destra = più tolleranza</span></div>
-        <input class="slider" type="range" min="20" max="95" step="1" value="${S.noiseLimit}" id="n-limit" aria-label="Limite di rumore"></div>
-      <div class="stats"><div class="stat"><b id="n-red">0 s</b><span>tempo oltre il limite</span></div><div class="stat"><b id="n-count">0</b><span>volte oltre il limite</span></div><div class="stat"><b id="n-peak">0</b><span>picco (su 100)</span></div></div>
-      <p class="hint">Il suono viene solo misurato in tempo reale: niente viene registrato o inviato.</p>
-    </div></div>`;
-}
-const noise = {on: false, stream: null, ctx: null, raf: 0, level: 0, red: 0, count: 0, peak: 0, lastT: 0, hotUntil: 0, wasRed: false};
-function noiseMarks() {
-  const lim = S.noiseLimit, warn = lim * .78;
-  const m = document.querySelector('#n-mark'), w = document.querySelector('#n-warn');
-  if (m) m.style.bottom = lim + '%'; if (w) w.style.bottom = warn + '%';
-}
-async function noiseStart() {
-  try {
-    noise.stream = await navigator.mediaDevices.getUserMedia({audio: {echoCancellation: false, noiseSuppression: false, autoGainControl: false}});
-  } catch (e) {
-    toast(e?.name === 'NotAllowedError' ? 'Permesso del microfono negato' : 'Microfono non disponibile su questo dispositivo'); return;
-  }
-  noise.ctx = new (window.AudioContext || window.webkitAudioContext)();
-  const src = noise.ctx.createMediaStreamSource(noise.stream);
-  const an = noise.ctx.createAnalyser(); an.fftSize = 2048; src.connect(an);
-  const buf = new Float32Array(an.fftSize);
-  Object.assign(noise, {on: true, level: 0, red: 0, count: 0, peak: 0, lastT: performance.now(), hotUntil: 0, wasRed: false});
-  const btn = document.querySelector('#n-btn'); if (btn) btn.innerHTML = `${icon('pause', 34)} Spegni`;
-  const loop = t => {
-    an.getFloatTimeDomainData(buf);
-    let sum = 0; for (let i = 0; i < buf.length; i++) sum += buf[i] * buf[i];
-    const db = 20 * Math.log10(Math.sqrt(sum / buf.length) + 1e-9);
-    const v = Math.max(0, Math.min(100, (db + 70) / 60 * 100)); // -70 dBFS -> 0, -10 dBFS -> 100
-    noise.level += (v - noise.level) * (v > noise.level ? .35 : .06);
-    const dt = (t - noise.lastT) / 1000; noise.lastT = t;
-    const lim = S.noiseLimit, warn = lim * .78;
-    if (noise.level >= lim) noise.hotUntil = t + 1500;
-    const red = t < noise.hotUntil;
-    if (red) noise.red += dt;
-    if (red && !noise.wasRed) noise.count++;
-    noise.wasRed = red;
-    noise.peak = Math.max(noise.peak, noise.level);
-    const state = red ? 'red' : noise.level >= warn ? 'yellow' : 'green';
-    const q = s => document.querySelector(s);
-    q('#n-fill').style.clipPath = `inset(${(100 - noise.level).toFixed(1)}% 0 0 0)`;
-    q('#l-r').classList.toggle('on', state === 'red'); q('#l-y').classList.toggle('on', state === 'yellow'); q('#l-g').classList.toggle('on', state === 'green');
-    const light = q('#n-light'); light.classList.toggle('red', state === 'red'); light.classList.toggle('yellow', state === 'yellow');
-    q('#n-text').textContent = state === 'red' ? 'Troppo rumore!' : state === 'yellow' ? 'Abbassiamo un po\'' : 'Perfetto così';
-    q('#n-red').textContent = Math.round(noise.red) + ' s'; q('#n-count').textContent = noise.count; q('#n-peak').textContent = Math.round(noise.peak);
-    noise.raf = requestAnimationFrame(loop);
-  };
-  noise.raf = requestAnimationFrame(loop);
-}
-function noiseStop() {
-  cancelAnimationFrame(noise.raf); noise.raf = 0;
-  noise.stream?.getTracks().forEach(t => t.stop()); noise.stream = null;
-  noise.ctx?.close().catch(() => {}); noise.ctx = null; noise.on = false;
-}
-
-/* ---------- 4. Timer (continua anche cambiando strumento) ---------- */
+/* ---------- 3. Timer (continua anche cambiando strumento) ---------- */
 const T = {total: S.timerLast || 600, left: S.timerLast || 600, running: false, endAt: 0, finished: false, iv: 0};
 function timerHTML() {
   const presets = [1, 3, 5, 10, 15, 20, 30, 45, 60];
@@ -456,7 +394,7 @@ function timerTick() {
 }
 function timerSet(sec) { clearInterval(T.iv); Object.assign(T, {total: sec, left: sec, running: false, finished: false}); S.timerLast = sec; save(); }
 
-/* ---------- 5. Gruppi ---------- */
+/* ---------- 4. Gruppi ---------- */
 function makeGroups() {
   const people = shuffle(presentStudents());
   if (!people.length) return [];
@@ -479,70 +417,7 @@ function groupsHTML() {
     ${S.lastGroups.length ? `<div class="groups">${S.lastGroups.map((g, i) => `<div class="group" style="--c:${GROUP_COLORS[i % GROUP_COLORS.length]};animation-delay:${i * 70}ms"><h3>Gruppo ${i + 1}</h3><ul>${g.map(p => `<li>${esc(p)}</li>`).join('')}</ul></div>`).join('')}</div>` : '<div class="panel empty"><strong>Pronti?</strong>Scegli come dividere la classe e tocca «Crea gruppi». Gli assenti segnati in «Estrai» vengono esclusi.</div>'}`;
 }
 
-/* ---------- 6. Sfida a due (multi-touch) ---------- */
-const G = {phase: 'setup', q: null, score: [0, 0], locked: [false, false], busy: false, opts: [[], []]};
-function question(level) {
-  const r = (a, b) => a + randInt(b - a + 1);
-  let text, ans;
-  const kind = randInt(level === 'facile' ? 2 : 3);
-  if (level === 'facile') {
-    if (kind === 0) { const a = r(2, 12), b = r(2, 12); text = `${a} + ${b}`; ans = a + b; }
-    else { const a = r(8, 25), b = r(2, a - 1); text = `${a} − ${b}`; ans = a - b; }
-  } else if (level === 'medio') {
-    if (kind === 0) { const a = r(2, 10), b = r(2, 10); text = `${a} × ${b}`; ans = a * b; }
-    else if (kind === 1) { const a = r(15, 70), b = r(12, 49); text = `${a} + ${b}`; ans = a + b; }
-    else { const b = r(2, 10), q = r(2, 10); text = `${b * q} ÷ ${b}`; ans = q; }
-  } else {
-    if (kind === 0) { const a = r(12, 29), b = r(3, 9); text = `${a} × ${b}`; ans = a * b; }
-    else if (kind === 1) { const a = r(11, 20); text = `${a}²`; ans = a * a; }
-    else { const b = r(6, 15), q = r(6, 15); text = `${b * q} ÷ ${b}`; ans = q; }
-  }
-  const wrong = new Set();
-  const deltas = shuffle([1, -1, 2, -2, 10, -10, 3, -3, 5, -5, 11, -9]);
-  for (const d of deltas) { const w = ans + d; if (w >= 0 && w !== ans) wrong.add(w); if (wrong.size === 3) break; }
-  return {text, ans, opts: [ans, ...wrong]};
-}
-function gameNext() {
-  G.q = question(S.game.level);
-  G.opts = [shuffle(G.q.opts), shuffle(G.q.opts)];
-  G.locked = [false, false]; G.busy = false;
-}
-function sideHTML(i) {
-  const name = i ? S.game.p2 : S.game.p1;
-  return `<div class="side p${i + 1} ${G.locked[i] ? 'locked' : ''}" id="side-${i}">
-    <div class="side-name">${esc(name)}</div><div class="side-score">${G.score[i]}</div>
-    <div class="question">${esc(G.q.text)} = ?</div>
-    <div class="answers">${G.opts[i].map(v => `<button class="ans" data-side="${i}" data-val="${v}">${v}</button>`).join('')}</div></div>`;
-}
-function gameHTML() {
-  if (G.phase === 'setup') {
-    const lv = [['facile', 'Facile', '+ e − entro 25'], ['medio', 'Medio', 'tabelline, + entro 120, ÷'], ['difficile', 'Difficile', '× a due cifre, quadrati, ÷']];
-    return `<div class="game-setup">
-      <div class="panel"><div class="eyebrow">Come si gioca</div><h2 style="margin-top:.3em">Due squadre, uno schermo</h2><p class="muted">Ogni squadra usa la propria metà della lavagna. Compare la stessa operazione: chi tocca per primo la risposta giusta fa punto. Chi sbaglia resta bloccato per un secondo.</p></div>
-      <div class="panel"><h2>Squadre</h2><div class="row" style="flex-wrap:nowrap"><input type="text" id="g-p1" maxlength="24" value="${esc(S.game.p1)}" aria-label="Nome squadra sinistra"><input type="text" id="g-p2" maxlength="24" value="${esc(S.game.p2)}" aria-label="Nome squadra destra"></div></div>
-      <div class="panel"><h2>Difficoltà</h2><div class="row">${lv.map(([k, t, d]) => `<button class="btn ${S.game.level === k ? 'sel' : ''}" data-act="g-level" data-level="${k}" style="flex-direction:column;gap:0;padding:.6em 1.3em">${t}<small style="font-weight:600;opacity:.75;font-family:'DM Sans'">${d}</small></button>`).join('')}</div>
-        <h2 style="margin-top:1em">Punti per vincere</h2><div class="row">${[5, 10, 15, 20].map(n => `<button class="btn ${S.game.target === n ? 'sel' : ''}" data-act="g-target" data-n="${n}">${n}</button>`).join('')}</div></div>
-      <div class="row" style="justify-content:center"><button class="btn huge primary" data-act="g-start">${icon('play', 34)} Inizia la sfida</button></div></div>`;
-  }
-  const win = G.score.findIndex(s => s >= S.game.target);
-  return `<div class="duel" id="duel">${sideHTML(0)}${sideHTML(1)}<div class="duel-mid"></div>
-    ${win >= 0 ? `<div class="winner"><div class="eyebrow">Vince</div><h2>${esc(win ? S.game.p2 : S.game.p1)}</h2><p class="muted" style="font-size:1.4em">${G.score[0]} – ${G.score[1]}</p><div class="row"><button class="btn huge primary" data-act="g-start">${icon('reset', 32)} Rivincita</button><button class="btn" data-act="g-menu">Impostazioni sfida</button></div></div>`
-      : `<button class="btn small ghost" data-act="g-menu" style="position:absolute;top:12px;left:50%;transform:translateX(-50%);z-index:3;background:#0b1729">Esci</button>`}</div>`;
-}
-function gameAnswer(i, val) {
-  if (G.busy || G.locked[i] || !G.q) return;
-  const side = document.querySelector('#side-' + i);
-  if (val === G.q.ans) {
-    G.busy = true; G.score[i]++;
-    side?.classList.add('flash-ok'); tone(880, 0, .12); tone(1175, .1, .2);
-    setTimeout(() => { if (route !== 'gioco') return; if (G.score[i] < S.game.target) gameNext(); else tone(523, 0, .2), tone(659, .2, .2), tone(784, .4, .4); rerenderView(); }, 650);
-  } else {
-    G.locked[i] = true; side?.classList.add('flash-ko', 'locked'); tone(180, 0, .25, .2);
-    setTimeout(() => { G.locked[i] = false; const el = document.querySelector('#side-' + i); el?.classList.remove('flash-ko', 'locked'); }, 1100);
-  }
-}
-
-/* ---------- 7. Impostazioni ---------- */
+/* ---------- 5. Impostazioni ---------- */
 function settingsHTML() {
   const lessons = bellList().filter(b => !b.brk);
   return `<div class="settings">
@@ -555,7 +430,7 @@ function settingsHTML() {
     <div class="panel" style="grid-column:1/-1"><h2>Orario settimanale</h2><div class="tt-wrap"><table class="tt"><thead><tr><th></th>${DAYS.map(d => `<th>${d}</th>`).join('')}</tr></thead><tbody>${lessons.map(b => `<tr><th>${esc(b.name)}<br><span class="muted" style="font-weight:600">${esc(b.start)}</span></th>${DAYS.map((_, di) => `<td><input type="text" data-tt-day="${di + 1}" data-tt-bell="${b.i}" value="${esc(S.timetable[di + 1]?.[b.i] || '')}" aria-label="${DAYS[di]} ${esc(b.name)}"></td>`).join('')}</tr>`).join('')}</tbody></table></div>
       <p class="hint">Se un giorno resta vuoto (es. sabato) lo schermo mostra «Niente lezioni». Si salva da solo.</p></div>
     <div class="panel"><h2>Interrogazioni</h2><p class="muted">${S.drawn.length} già estratti nel giro corrente · ${S.history.length} estrazioni nello storico.</p>
-      ${S.history.length ? `<div style="max-height:220px;overflow:auto;margin-top:.8em">${S.history.slice(0, 40).map(h => `<div class="news-item" style="padding:.35em 0"><b>${esc(h.name)}</b> <span class="muted">· ${esc(new Date(h.at).toLocaleString('it-IT', {weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit'}))}</span></div>`).join('')}</div>` : ''}
+      ${S.history.length ? `<div style="max-height:220px;overflow:auto;margin-top:.8em">${S.history.slice(0, 40).map(h => `<div class="hist-item"><b>${esc(h.name)}</b> <span class="muted">· ${esc(new Date(h.at).toLocaleString('it-IT', {weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit'}))}</span></div>`).join('')}</div>` : ''}
       <div class="row" style="margin-top:1em"><button class="btn small danger" data-act="new-round">Ricomincia il giro</button><button class="btn small danger" data-act="s-clear-history">Cancella storico</button></div></div>
     <div class="panel"><h2>Video di sfondo</h2><p class="muted">Compare dietro lo schermo principale.</p>
       <div class="row" style="margin-top:1em">${[['auto', 'Automatico (per data)'], ...backgrounds.map(b => [b.file, b.titolo]), ['none', 'Nessuno']].map(([k, t]) => `<button class="btn small ${(S.bg || 'auto') === k ? 'sel' : ''}" data-act="bg-set" data-bg="${esc(k)}">${esc(t)}</button>`).join('')}</div>
@@ -574,16 +449,8 @@ function saveStudents() {
 }
 
 /* ---------- Tabelle viste ---------- */
-const VIEW_HTML = {dash: dashHTML, estrai: drawHTML, rumore: noiseHTML, timer: timerHTML, gruppi: groupsHTML, gioco: gameHTML, impostazioni: settingsHTML};
+const VIEW_HTML = {dash: dashHTML, estrai: drawHTML, timer: timerHTML, gruppi: groupsHTML, impostazioni: settingsHTML};
 const MOUNT = {
-  rumore() { noiseMarks(); return () => noiseStop(); },
-  gioco() {
-    const duel = document.querySelector('#duel');
-    if (!duel) return null;
-    const onDown = e => { const b = e.target.closest('.ans'); if (!b) return; e.preventDefault(); gameAnswer(+b.dataset.side, +b.dataset.val); };
-    duel.addEventListener('pointerdown', onDown);
-    return () => duel.removeEventListener('pointerdown', onDown);
-  },
   impostazioni() {
     return () => { const box = document.querySelector('#s-students'); if (box && box.value.trim() !== S.students.join('\n')) saveStudents(); };
   }
@@ -606,7 +473,6 @@ root.addEventListener('click', e => {
     case 'undo-draw': { const n = S.drawn.pop(); if (n) { const h = S.history.findIndex(x => x.name === n); if (h >= 0) S.history.splice(h, 1); lastPick = ''; save(); toast(`${n} rimesso nel mazzo`); rerenderView(); } break; }
     case 'new-round': if (confirmSoft(el, 'Tocca di nuovo per confermare')) { S.drawn = []; lastPick = ''; save(); toast('Nuovo giro: tutti di nuovo in gioco'); rerenderView(); } break;
     case 'toggle-absent': { const n = el.dataset.name; const ab = absentToday(); const i = ab.indexOf(n); if (i >= 0) ab.splice(i, 1); else ab.push(n); save(); rerenderView(); break; }
-    case 'noise-toggle': if (noise.on) { noiseStop(); rerenderView(); } else noiseStart(); break;
     case 't-toggle': T.running ? timerPause() : timerStart(); break;
     case 't-reset': timerSet(T.total); timerPaint(); break;
     case 't-set': timerSet(+el.dataset.min * 60); rerenderView(); break;
@@ -619,15 +485,6 @@ root.addEventListener('click', e => {
     case 'g-mode': S.groupMode = el.dataset.mode; S.groupN = S.groupMode === 'groups' ? 4 : 3; save(); rerenderView(); break;
     case 'g-step': S.groupN = Math.max(S.groupMode === 'groups' ? 2 : 2, Math.min(15, S.groupN + +el.dataset.d)); save(); rerenderView(); break;
     case 'g-make': S.lastGroups = makeGroups(); save(); tone(700, 0, .12); rerenderView(); break;
-    case 'g-level': S.game.level = el.dataset.level; save(); rerenderView(); break;
-    case 'g-target': S.game.target = +el.dataset.n; save(); rerenderView(); break;
-    case 'g-start': {
-      const p1 = document.querySelector('#g-p1'), p2 = document.querySelector('#g-p2');
-      if (p1) S.game.p1 = p1.value.trim() || DEFAULTS.game.p1;
-      if (p2) S.game.p2 = p2.value.trim() || DEFAULTS.game.p2;
-      save(); audio(); G.phase = 'play'; G.score = [0, 0]; gameNext(); rerenderView(); break;
-    }
-    case 'g-menu': G.phase = 'setup'; rerenderView(); break;
     case 's-save-students': saveStudents(); rerenderView(); break;
     case 's-add-bell': { const last = S.bells[S.bells.length - 1]; S.bells.push({name: `${S.bells.filter(b => !isBreak(b)).length + 1}ª ora`, start: last?.end || '08:00', end: ''}); save(); rerenderView(); break; }
     case 's-del-bell': S.bells.splice(+el.dataset.i, 1); save(); rerenderView(); break;
@@ -649,13 +506,12 @@ function confirmSoft(el, text) {
 }
 root.addEventListener('change', e => {
   const t = e.target;
-  if (t.id === 'n-limit') { S.noiseLimit = +t.value; save(); noiseMarks(); return; }
   if (t.id === 's-import') {
     const file = t.files?.[0]; if (!file) return;
     file.text().then(txt => {
       const data = JSON.parse(txt);
       if (!data || !Array.isArray(data.students) || !Array.isArray(data.bells)) throw Error('formato');
-      Object.assign(S, {...structuredClone(DEFAULTS), ...data, game: {...DEFAULTS.game, ...(data.game || {})}});
+      Object.assign(S, {...structuredClone(DEFAULTS), ...data});
       save(); toast('Impostazioni importate'); rerenderView();
     }).catch(() => toast('File non valido'));
     return;
@@ -663,7 +519,6 @@ root.addEventListener('change', e => {
   if (t.dataset.bell !== undefined) { const b = S.bells[+t.dataset.bell]; if (b) { b[t.dataset.k] = t.value; save(); if (t.dataset.k !== 'end') rerenderView(); } return; }
   if (t.dataset.ttDay) { const d = t.dataset.ttDay; S.timetable[d] ||= {}; S.timetable[d][t.dataset.ttBell] = t.value.trim().slice(0, 40); save(); return; }
 });
-root.addEventListener('input', e => { if (e.target.id === 'n-limit') { S.noiseLimit = +e.target.value; noiseMarks(); } });
 window.addEventListener('keydown', e => {
   if (e.key === 'Escape') closePlayer();
   if (/^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName)) return;

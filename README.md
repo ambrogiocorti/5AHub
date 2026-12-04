@@ -17,19 +17,17 @@ I moduli di pubblicazione scelgono automaticamente la categoria dalla sezione in
 
 Vista a schermo intero per la lavagna interattiva (Android o qualsiasi browser): si apre da **https://5ahub.it/lavagna.html** o dalla voce «Lavagna di classe» del menu. Dal browser della lavagna si può anche **installare come app** (menu → Installa app / Aggiungi a schermata Home).
 
-- **Schermo:** orologio, ora in corso con conto alla rovescia alla campanella, ora successiva, prossimi impegni (Google Calendar in modalità agenda) e ultime comunicazioni del portale. Tiene lo schermo acceso.
+- **Schermo:** orologio, ora in corso con conto alla rovescia alla campanella, ora successiva, orario di oggi e prossimi impegni (Google Calendar in modalità agenda). Tiene lo schermo acceso.
 - **Estrai:** estrattore per le interrogazioni che non ripete nessuno finché non sono usciti tutti (giro); assenti del giorno con un tocco; «Annulla ultima».
-- **Rumore:** fonometro con semaforo, limite regolabile e statistiche. Misura soltanto, non registra.
 - **Timer:** conto alla rovescia con preset, ±1 minuto e suono finale; continua anche se si cambia strumento.
 - **Gruppi:** gruppi casuali bilanciati per numero di gruppi o persone per gruppo, esclusi gli assenti.
-- **Sfida:** gioco di calcolo a due squadre in multi-touch, ognuna sulla propria metà dello schermo.
 - **Impostazioni:** elenco studenti, campanelle, orario settimanale (già impostato con l'orario della 5A INF), storico, backup in un file JSON.
 
 Elenco studenti, orario e storico sono salvati **solo nel browser della lavagna** (localStorage), mai online. Conviene esportare un backup dalle impostazioni.
 
 ### App Android (APK)
 
-La cartella `android/` contiene una piccola app (`it.fiveahub.lavagna`, «Lavagna 5A») che apre `https://5ahub.it/lavagna.html` a schermo intero, con schermo sempre acceso e microfono per il fonometro. Tutto il contenuto arriva dal sito: orario, strumenti e video si aggiornano senza reinstallare l'app. Per ricompilarla su Ubuntu:
+La cartella `android/` contiene una piccola app (`it.fiveahub.lavagna`, «Lavagna 5A») che apre `https://5ahub.it/lavagna.html` a schermo intero, con schermo sempre acceso. Tutto il contenuto arriva dal sito: orario, strumenti e video si aggiornano senza reinstallare l'app. Per ricompilarla su Ubuntu:
 
 ```bash
 sudo apt install android-sdk-build-tools android-sdk-platform-23 dalvik-exchange apksigner zipalign

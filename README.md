@@ -23,9 +23,20 @@ Vista a schermo intero per la lavagna interattiva (Android o qualsiasi browser):
 - **Timer:** conto alla rovescia con preset, ±1 minuto e suono finale; continua anche se si cambia strumento.
 - **Gruppi:** gruppi casuali bilanciati per numero di gruppi o persone per gruppo, esclusi gli assenti.
 - **Sfida:** gioco di calcolo a due squadre in multi-touch, ognuna sulla propria metà dello schermo.
-- **Impostazioni:** elenco studenti, campanelle, orario settimanale, storico, backup in un file JSON.
+- **Impostazioni:** elenco studenti, campanelle, orario settimanale (già impostato con l'orario della 5A INF), storico, backup in un file JSON.
 
 Elenco studenti, orario e storico sono salvati **solo nel browser della lavagna** (localStorage), mai online. Conviene esportare un backup dalle impostazioni.
+
+### App Android (APK)
+
+La cartella `android/` contiene una piccola app (`it.fiveahub.lavagna`, «Lavagna 5A») che apre `https://5ahub.it/lavagna.html` a schermo intero, con schermo sempre acceso e microfono per il fonometro. Tutto il contenuto arriva dal sito: orario, strumenti e video si aggiornano senza reinstallare l'app. Per ricompilarla su Ubuntu:
+
+```bash
+sudo apt install android-sdk-build-tools android-sdk-platform-23 dalvik-exchange apksigner zipalign
+android/build.sh            # crea android/Lavagna-5A.apk
+```
+
+Per aggiornare un'app già installata serve la stessa chiave di firma (keystore): altrimenti va disinstallata prima, e i dati della lavagna si perdono (esporta prima il backup dalle impostazioni).
 
 ### Video di sfondo
 

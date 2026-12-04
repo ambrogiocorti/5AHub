@@ -5,6 +5,7 @@ Portale statico distribuito tramite **GitHub Pages** con contenuti condivisi tra
 ## Sezioni attive
 
 - **Panoramica:** comunicazioni della classe
+- **Ebook:** libri di testo 2026/27 per materia con il link alla piattaforma dell'editore (`site/assets/libri.js`)
 - **Calendario:** Google Calendar incorporato, senza agenda settimanale separata
 - **Maturità:** carica e condividi PDF, Word, PowerPoint, Excel e immagini (fino a 15 MB)
 - **Orientamento:** opportunità e annunci
@@ -18,6 +19,7 @@ I moduli di pubblicazione scelgono automaticamente la categoria dalla sezione in
 Vista a schermo intero per la lavagna interattiva (Android o qualsiasi browser): si apre da **https://5ahub.it/lavagna.html** o dalla voce «Lavagna di classe» del menu. Dal browser della lavagna si può anche **installare come app** (menu → Installa app / Aggiungi a schermata Home).
 
 - **Schermo:** orologio, conti alla rovescia (vacanze, 100 giorni, gita, fine scuola, maturità), ora in corso con conto alla rovescia alla campanella, orario di oggi, verifiche e interrogazioni dei prossimi 3 giorni di scuola (da Notion) e prossimi impegni (Google Calendar in modalità agenda). Tiene lo schermo acceso.
+- **Ebook:** i libri di testo divisi per materia, ognuno col link alla piattaforma dell'editore (anche nella sezione Ebook del sito). I dati sono in `site/assets/libri.js`.
 - **Verifica:** modalità a schermo intero con materia, ora di consegna e tempo rimasto; propone la materia della verifica di oggi e la fine dell'ora in corso.
 - **Estrai:** estrattore per le interrogazioni che non ripete nessuno finché non sono usciti tutti (giro); assenti del giorno con un tocco; «Annulla ultima».
 - **Timer:** conto alla rovescia con preset, ±1 minuto e suono finale; continua anche se si cambia strumento.

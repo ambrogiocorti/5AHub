@@ -209,3 +209,14 @@ body.exam-mode .board{grid-template-columns:1fr}
 .exam.last .exam-bar i{background:var(--yellow)}
 .exam.over .exam-left{color:var(--red);font-size:clamp(70px,9vw,200px);animation:blink 1.2s steps(2) infinite}
 .exam.over .exam-bar i{background:var(--red)}
+
+/* Ebook */
+.ebooks{columns:3 clamp(300px,24vw,460px);column-gap:clamp(12px,1.2vw,22px)}
+.ebook-sub{break-inside:avoid;margin-bottom:clamp(12px,1.2vw,22px);padding:clamp(14px,1.1vw,22px)}
+.ebook-sub h2{font-size:1.15em;margin-bottom:.5em;color:var(--aqua)}
+.ebook-item{display:grid;grid-template-columns:1fr auto;grid-template-areas:"t p" "m p";gap:2px 14px;align-items:center;padding:.65em .8em;margin-top:6px;border-radius:14px;background:var(--panel-2);border:1px solid var(--line);color:#fff;text-decoration:none;transition:background .15s,transform .08s}
+.ebook-item:active{transform:scale(.985)}
+.ebook-item:hover{background:#21436a}
+.ebook-t{grid-area:t;font-weight:800;font-family:var(--head);line-height:1.25}
+.ebook-m{grid-area:m;color:var(--soft);font-size:.85em;font-weight:600}
+.ebook-p{grid-area:p;display:flex;align-items:center;gap:6px;font-size:.8em;font-weight:800;color:var(--aqua);white-space:nowrap;max-width:11em;justify-content:flex-end;text-align:right}

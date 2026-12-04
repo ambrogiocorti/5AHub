@@ -8,22 +8,31 @@ const root = document.querySelector('#board');
 const STORE = '5ahub.board.v1';
 const LIVE = /^https:\/\/[a-z0-9.-]+\.supabase\.co$/i.test(config.supabaseUrl || '') && Boolean(config.supabasePublishableKey);
 const db = (LIVE && window.supabase?.createClient) ? window.supabase.createClient(config.supabaseUrl, config.supabasePublishableKey, {auth: {persistSession: false, autoRefreshToken: false}}) : null;
+const IN_APP = /5AHubLavagna\//.test(navigator.userAgent); // aperta dall'app Android (già a schermo intero)
 const DAYS = ['Lun', 'Mar', 'Mer', 'Gio', 'Ven', 'Sab'];
 const GROUP_COLORS = ['#4f86f0', '#3dd4c2', '#f5c542', '#ef5b5b', '#b48cf2', '#f59b42', '#5ccf7a', '#f27ab8', '#7fc8f8', '#d0d66a'];
 
 /* ---------- Impostazioni salvate sulla lavagna ---------- */
 const DEFAULTS = {
   students: [],
+  // Orario 5A INF (aggiornato al 5/10/2026). Indici: 0-3 = 1ª-4ª ora, 4 = intervallo, 5-7 = 5ª-7ª ora.
   bells: [
-    {name: '1ª ora', start: '08:00', end: '08:55'},
-    {name: '2ª ora', start: '08:55', end: '09:50'},
+    {name: '1ª ora', start: '07:50', end: '08:50'},
+    {name: '2ª ora', start: '08:50', end: '09:50'},
     {name: '3ª ora', start: '09:50', end: '10:45'},
-    {name: 'Intervallo', start: '10:45', end: '10:55'},
-    {name: '4ª ora', start: '10:55', end: '11:50'},
-    {name: '5ª ora', start: '11:50', end: '12:45'},
-    {name: '6ª ora', start: '12:45', end: '13:40'}
+    {name: '4ª ora', start: '10:45', end: '11:40'},
+    {name: 'Intervallo', start: '11:40', end: '12:00'},
+    {name: '5ª ora', start: '12:00', end: '12:55'},
+    {name: '6ª ora', start: '12:55', end: '13:50'},
+    {name: '7ª ora', start: '13:50', end: '14:50'}
   ],
-  timetable: {},          // { "1": {"0":"Matematica", ...}, ... } giorno (1=lun) -> indice campanella -> materia
+  timetable: {           // giorno (1=lun ... 6=sab) -> indice campanella -> materia
+    1: {0: 'Inglese', 1: 'T.P.S.I.', 2: 'Sistemi e reti', 3: 'Italiano', 5: 'Gestione progetto', 6: 'Gestione progetto', 7: 'Informatica'},
+    2: {0: 'Italiano', 1: 'Italiano', 2: 'Sistemi e reti', 3: 'Sistemi e reti', 5: 'Inglese', 6: 'Matematica'},
+    3: {0: 'Sistemi e reti', 1: 'T.P.S.I.', 2: 'Inglese', 3: 'Religione / I.A.R.', 5: 'Matematica', 6: 'Informatica'},
+    4: {0: 'Storia', 1: 'Italiano', 2: 'Informatica', 3: 'Informatica', 5: 'Scienze motorie', 6: 'Scienze motorie'},
+    5: {0: 'T.P.S.I.', 1: 'T.P.S.I.', 2: 'Storia', 3: 'Gestione progetto', 5: 'Matematica', 6: 'Informatica', 7: 'Informatica'}
+  },
   drawn: [],              // nomi già interrogati nel giro corrente
   history: [],            // [{name, at}]
   absent: {date: '', names: []},
@@ -38,7 +47,9 @@ const DEFAULTS = {
 function load() {
   try {
     const raw = JSON.parse(localStorage.getItem(STORE) || '{}');
-    return {...structuredClone(DEFAULTS), ...raw, game: {...DEFAULTS.game, ...(raw.game || {})}};
+    const merged = {...structuredClone(DEFAULTS), ...raw, game: {...DEFAULTS.game, ...(raw.game || {})}};
+    if (!raw.timetable || !Object.keys(raw.timetable).length) { merged.timetable = structuredClone(DEFAULTS.timetable); merged.bells = structuredClone(DEFAULTS.bells); }
+    return merged;
   } catch { return structuredClone(DEFAULTS); }
 }
 const S = load();
@@ -162,7 +173,7 @@ function shell() {
   <section class="stage ${bg ? 'with-bg' : ''}">${bg ? bgVideo(bg) : ''}
     <header class="topline">
       <div><h1>${esc(v[2] === 'Schermo' ? 'Lavagna 5A' : v[2])}</h1><div class="sub">${esc(v[3])}</div></div>
-      <div class="top-tools"><span id="timer-pill"></span>${route !== 'dash' ? '<span class="mini-clock" id="mini-clock"></span>' : ''}<button class="btn icon ghost" data-act="fullscreen" title="Schermo intero" aria-label="Schermo intero">${icon('full')}</button></div>
+      <div class="top-tools"><span id="timer-pill"></span>${route !== 'dash' ? '<span class="mini-clock" id="mini-clock"></span>' : ''}${IN_APP ? '' : `<button class="btn icon ghost" data-act="fullscreen" title="Schermo intero" aria-label="Schermo intero">${icon('full')}</button>`}</div>
     </header>
     <main class="view" id="view">${VIEW_HTML[route]()}</main>
   </section></div>`;
@@ -188,7 +199,8 @@ const labelOf = (day, b) => b.brk ? b.name : (subjectOf(day, b) || b.name);
 function periodHTML(now) {
   const day = now.getDay();
   const secs = now.getHours() * 3600 + now.getMinutes() * 60 + now.getSeconds() + now.getMilliseconds() / 1000;
-  const bells = bellList();
+  let bells = bellList();
+  if (lessonsFor(day)) { let last = -1; bells.forEach((b, k) => { if (!b.brk && subjectOf(day, b)) last = k; }); bells = bells.slice(0, last + 1); }
   const anyTimetable = Object.keys(S.timetable).some(d => lessonsFor(d));
   if (day === 0 || !bells.length || (anyTimetable && !lessonsFor(day))) {
     return `<div class="period"><div><div class="eyebrow">Oggi</div><div class="period-name">Niente lezioni</div><div class="period-meta">Goditi la giornata.</div></div></div>`;
@@ -539,7 +551,7 @@ function settingsHTML() {
       <div class="row" style="margin-top:1em"><button class="btn primary" data-act="s-save-students">Salva elenco</button></div></div>
     <div class="panel"><h2>Campanelle</h2><div class="bells">${S.bells.map((b, i) => `<div class="bell-row"><input type="text" data-bell="${i}" data-k="name" value="${esc(b.name)}" aria-label="Nome"><input type="time" data-bell="${i}" data-k="start" value="${esc(b.start)}" aria-label="Inizio"><input type="time" data-bell="${i}" data-k="end" value="${esc(b.end)}" aria-label="Fine"><button class="btn icon small danger" data-act="s-del-bell" data-i="${i}" aria-label="Elimina">×</button></div>`).join('')}</div>
       <p class="hint">Le righe chiamate «Intervallo» o «Ricreazione» vengono trattate come pause.</p>
-      <div class="row" style="margin-top:1em"><button class="btn small" data-act="s-add-bell">+ Aggiungi riga</button><button class="btn small ghost" data-act="s-reset-bells">Ripristina predefinite</button></div></div>
+      <div class="row" style="margin-top:1em"><button class="btn small" data-act="s-add-bell">+ Aggiungi riga</button><button class="btn small ghost" data-act="s-reset-bells">Ripristina orario 5A INF</button></div></div>
     <div class="panel" style="grid-column:1/-1"><h2>Orario settimanale</h2><div class="tt-wrap"><table class="tt"><thead><tr><th></th>${DAYS.map(d => `<th>${d}</th>`).join('')}</tr></thead><tbody>${lessons.map(b => `<tr><th>${esc(b.name)}<br><span class="muted" style="font-weight:600">${esc(b.start)}</span></th>${DAYS.map((_, di) => `<td><input type="text" data-tt-day="${di + 1}" data-tt-bell="${b.i}" value="${esc(S.timetable[di + 1]?.[b.i] || '')}" aria-label="${DAYS[di]} ${esc(b.name)}"></td>`).join('')}</tr>`).join('')}</tbody></table></div>
       <p class="hint">Se un giorno resta vuoto (es. sabato) lo schermo mostra «Niente lezioni». Si salva da solo.</p></div>
     <div class="panel"><h2>Interrogazioni</h2><p class="muted">${S.drawn.length} già estratti nel giro corrente · ${S.history.length} estrazioni nello storico.</p>
@@ -619,7 +631,7 @@ root.addEventListener('click', e => {
     case 's-save-students': saveStudents(); rerenderView(); break;
     case 's-add-bell': { const last = S.bells[S.bells.length - 1]; S.bells.push({name: `${S.bells.filter(b => !isBreak(b)).length + 1}ª ora`, start: last?.end || '08:00', end: ''}); save(); rerenderView(); break; }
     case 's-del-bell': S.bells.splice(+el.dataset.i, 1); save(); rerenderView(); break;
-    case 's-reset-bells': if (confirmSoft(el, 'Tocca di nuovo per confermare')) { S.bells = structuredClone(DEFAULTS.bells); save(); rerenderView(); } break;
+    case 's-reset-bells': if (confirmSoft(el, 'Tocca di nuovo per confermare')) { S.bells = structuredClone(DEFAULTS.bells); S.timetable = structuredClone(DEFAULTS.timetable); save(); rerenderView(); } break;
     case 's-clear-history': if (confirmSoft(el, 'Tocca di nuovo per confermare')) { S.history = []; save(); rerenderView(); } break;
     case 's-export': {
       const blob = new Blob([JSON.stringify({...S, lastGroups: []}, null, 2)], {type: 'application/json'});

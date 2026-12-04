@@ -113,6 +113,8 @@ const P = {
   muted: '<path d="M11 5 6 9H3v6h3l5 4V5Z"/><path d="m16 9 6 6M22 9l-6 6"/>',
   shrink: '<path d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5"/>',
   exam: '<path d="M9 3h6l1 2h3v16H5V5h3l1-2Z"/><path d="m9 13 2 2 4-4"/>',
+  book: '<path d="M4 4.5A1.5 1.5 0 0 1 5.5 3H20v15H5.5A1.5 1.5 0 0 0 4 19.5v-15Z"/><path d="M4 19.5A1.5 1.5 0 0 0 5.5 21H20v-3M8 7h8"/>',
+  ext: '<path d="M13 5h6v6M19 5l-9 9"/><path d="M19 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2h6"/>',
   play: '<path d="M7 4v16l13-8L7 4Z" fill="currentColor"/>',
   pause: '<path d="M7 4h3v16H7zM14 4h3v16h-3z" fill="currentColor"/>',
   reset: '<path d="M4 11a8 8 0 1 1 2.3 5.7M4 20v-5h5"/>',
@@ -128,6 +130,7 @@ const VIEWS = [
   ['timer', 'timer', 'Timer', 'Conto alla rovescia'],
   ['verifica', 'exam', 'Verifica', 'Modalità verifica'],
   ['gruppi', 'groups', 'Gruppi', 'Gruppi casuali bilanciati'],
+  ['ebook', 'book', 'Ebook', 'Libri di testo della classe, divisi per materia'],
   ['impostazioni', 'settings', 'Impostazioni', 'Studenti, orario e backup']
 ];
 let route = 'dash';
@@ -189,7 +192,7 @@ function shell() {
   return `<div class="board">
   <nav class="rail" aria-label="Strumenti">
     <div class="rail-brand"><span>5A</span></div>
-    ${VIEWS.slice(0, 5).map(([r, ic, t]) => `<button class="rail-btn ${route === r ? 'on' : ''}" data-go="${r}" ${route === r ? 'aria-current="page"' : ''}>${icon(ic)}${t}</button>`).join('')}
+    ${VIEWS.slice(0, 6).map(([r, ic, t]) => `<button class="rail-btn ${route === r ? 'on' : ''}" data-go="${r}" ${route === r ? 'aria-current="page"' : ''}>${icon(ic)}${t}</button>`).join('')}
     <div class="rail-space"></div>
     <button class="rail-btn ${route === 'impostazioni' ? 'on' : ''}" data-go="impostazioni">${icon('settings')}Impostazioni</button>
     <a class="rail-btn" href="./" title="Torna a 5AHub">${icon('back')}Sito</a>
@@ -565,6 +568,21 @@ function examTick() {
   if (over && !examRang) { examRang = true; [0, .45, .9].forEach(t => tone(660, t, .35, .3)); }
 }
 
+/* ---------- 4c. Ebook (dati in assets/libri.js, condivisi col sito) ---------- */
+function ebookHTML() {
+  const L = window.HUB_LIBRI;
+  if (!L) return '<div class="panel empty"><strong>Elenco libri non disponibile</strong>Ricarica la pagina.</div>';
+  const P = L.piattaforme;
+  const safeUrl = u => { try { const x = new URL(u); return x.protocol === 'https:' ? x.href : ''; } catch { return ''; } };
+  return `<div class="ebooks">${L.materie.map(m => `<section class="panel ebook-sub"><h2>${esc(m.materia)}</h2>${m.libri.map(b => {
+    const p = P[b.piattaforma] || {}; const url = safeUrl(p.url);
+    return `<a class="ebook-item" ${url ? `href="${esc(url)}" target="_blank" rel="noopener noreferrer"` : ''}>
+      <span class="ebook-t">${esc(b.titolo)}</span><span class="ebook-m">${esc(b.editore)}${b.nota ? ` · ${esc(b.nota)}` : ''}</span>
+      <span class="ebook-p">${icon('ext', 16)} ${esc(p.nome || '')}</span></a>`;
+  }).join('')}</section>`).join('')}</div>
+  <p class="hint" style="text-align:center;margin-top:12px">Si apre il sito dell'editore: accedi con il tuo account. La lavagna non salva password.</p>`;
+}
+
 /* ---------- 4. Gruppi ---------- */
 function makeGroups() {
   const people = shuffle(presentStudents());
@@ -623,7 +641,7 @@ function saveStudents() {
 }
 
 /* ---------- Tabelle viste ---------- */
-const VIEW_HTML = {dash: dashHTML, estrai: drawHTML, timer: timerHTML, verifica: examHTML, gruppi: groupsHTML, impostazioni: settingsHTML};
+const VIEW_HTML = {dash: dashHTML, estrai: drawHTML, timer: timerHTML, verifica: examHTML, gruppi: groupsHTML, ebook: ebookHTML, impostazioni: settingsHTML};
 const MOUNT = {
   verifica() {
     document.body.classList.toggle('exam-mode', !!S.exam);

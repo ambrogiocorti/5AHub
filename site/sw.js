@@ -1,7 +1,7 @@
 /* 5AHub — applicazione installabile / supporto offline e push (ricezione di Web Push) */
-const CACHE_NAME='5ahub-shell-v14-nocache-20261204';
+const CACHE_NAME='5ahub-shell-v15-ebook-20261204';
 const SCOPE=new URL(self.registration.scope);
-const SHELL=['./','./index.html','./assets/style.css','./assets/app.js','./assets/push.js','./config.js','./lavagna.html','./assets/lavagna.css','./assets/lavagna.js','./manifest.webmanifest','./assets/icon-192.png','./assets/icon-512.png','./assets/badge-96.png','./assets/favicon.svg'];
+const SHELL=['./','./index.html','./assets/style.css','./assets/app.js','./assets/push.js','./config.js','./lavagna.html','./assets/lavagna.css','./assets/lavagna.js','./assets/libri.js','./manifest.webmanifest','./assets/icon-192.png','./assets/icon-512.png','./assets/badge-96.png','./assets/favicon.svg'];
 self.addEventListener('install',event=>{
  event.waitUntil((async()=>{
   const cache=await caches.open(CACHE_NAME);

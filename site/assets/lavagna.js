@@ -15,23 +15,28 @@ const GROUP_COLORS = ['#4f86f0', '#3dd4c2', '#f5c542', '#ef5b5b', '#b48cf2', '#f
 /* ---------- Impostazioni salvate sulla lavagna ---------- */
 const DEFAULTS = {
   students: [],
-  // Orario 5A INF (aggiornato al 5/10/2026). Indici: 0-3 = 1ª-4ª ora, 4 = intervallo, 5-7 = 5ª-7ª ora.
+  // Orario 5A INF a.s. 2026/27 con gli intervalli ufficiali.
+  // Indici: 0-1 = 1ª-2ª ora, 2 = 1° intervallo breve, 3-4 = 3ª-4ª ora, 5 = intervallo lungo,
+  // 6-7 = 5ª-6ª ora, 8 = 2° intervallo breve, 9 = 7ª ora.
   bells: [
     {name: '1ª ora', start: '07:50', end: '08:50'},
-    {name: '2ª ora', start: '08:50', end: '09:50'},
+    {name: '2ª ora', start: '08:50', end: '09:40'},
+    {name: 'Intervallo breve', start: '09:40', end: '09:50'},
     {name: '3ª ora', start: '09:50', end: '10:45'},
     {name: '4ª ora', start: '10:45', end: '11:40'},
-    {name: 'Intervallo', start: '11:40', end: '12:00'},
+    {name: 'Intervallo lungo', start: '11:40', end: '12:00'},
     {name: '5ª ora', start: '12:00', end: '12:55'},
     {name: '6ª ora', start: '12:55', end: '13:50'},
-    {name: '7ª ora', start: '13:50', end: '14:50'}
+    {name: 'Intervallo breve', start: '13:50', end: '14:00'},
+    {name: '7ª ora', start: '14:00', end: '14:50'}
   ],
+  scheduleVersion: 2,
   timetable: {           // giorno (1=lun ... 6=sab) -> indice campanella -> materia
-    1: {0: 'Inglese', 1: 'T.P.S.I.', 2: 'Sistemi e reti', 3: 'Italiano', 5: 'Gestione progetto', 6: 'Gestione progetto', 7: 'Informatica'},
-    2: {0: 'Italiano', 1: 'Italiano', 2: 'Sistemi e reti', 3: 'Sistemi e reti', 5: 'Inglese', 6: 'Matematica'},
-    3: {0: 'Sistemi e reti', 1: 'T.P.S.I.', 2: 'Inglese', 3: 'Religione / I.A.R.', 5: 'Matematica', 6: 'Informatica'},
-    4: {0: 'Storia', 1: 'Italiano', 2: 'Informatica', 3: 'Informatica', 5: 'Scienze motorie', 6: 'Scienze motorie'},
-    5: {0: 'T.P.S.I.', 1: 'T.P.S.I.', 2: 'Storia', 3: 'Gestione progetto', 5: 'Matematica', 6: 'Informatica', 7: 'Informatica'}
+    1: {0: 'Inglese', 1: 'T.P.S.I.', 3: 'Sistemi e reti', 4: 'Italiano', 6: 'Gestione progetto', 7: 'Gestione progetto', 9: 'Informatica'},
+    2: {0: 'Italiano', 1: 'Italiano', 3: 'Sistemi e reti', 4: 'Sistemi e reti', 6: 'Inglese', 7: 'Matematica'},
+    3: {0: 'Sistemi e reti', 1: 'T.P.S.I.', 3: 'Inglese', 4: 'Religione / I.A.R.', 6: 'Matematica', 7: 'Informatica'},
+    4: {0: 'Storia', 1: 'Italiano', 3: 'Informatica', 4: 'Informatica', 6: 'Scienze motorie', 7: 'Scienze motorie'},
+    5: {0: 'T.P.S.I.', 1: 'T.P.S.I.', 3: 'Storia', 4: 'Gestione progetto', 6: 'Matematica', 7: 'Informatica', 9: 'Informatica'}
   },
   drawn: [],              // nomi già interrogati nel giro corrente
   history: [],            // [{name, at}]
@@ -65,15 +70,33 @@ function noSchool(d) {
   const k = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
   return NO_SCHOOL.find(h => k >= h.from && k <= h.to) || null;
 }
+// Campanelle ufficiali 2026/27: le materie già inserite restano, spostate sulla stessa ora di lezione
+// (1ª ora → 1ª ora, ecc.), perché con i nuovi intervalli cambiano le posizioni delle righe.
+function migrateSchedule(target, raw) {
+  const brk = b => /interv|ricrea|pausa/i.test(b?.name || '');
+  const toMin = t => { const m = /^(\d{1,2}):(\d{2})$/.exec(t || ''); return m ? +m[1] * 60 + +m[2] : 9999; };
+  const oldLessons = (Array.isArray(raw.bells) ? raw.bells : []).map((b, i) => ({...b, i})).filter(b => !brk(b)).sort((a, b) => toMin(a.start) - toMin(b.start)).map(b => b.i);
+  const newLessons = DEFAULTS.bells.map((b, i) => ({...b, i})).filter(b => !brk(b)).map(b => b.i);
+  const tt = {};
+  for (const [day, row] of Object.entries(raw.timetable || {})) {
+    tt[day] = {};
+    oldLessons.forEach((oldIdx, k) => { const v = row?.[oldIdx]; if (v && newLessons[k] !== undefined) tt[day][newLessons[k]] = v; });
+  }
+  target.bells = structuredClone(DEFAULTS.bells);
+  target.timetable = Object.values(tt).some(r => Object.keys(r).length) ? tt : structuredClone(DEFAULTS.timetable);
+}
 function load() {
   try {
     const raw = JSON.parse(localStorage.getItem(STORE) || '{}');
     const merged = {...structuredClone(DEFAULTS), ...raw};
     if (!raw.timetable || !Object.keys(raw.timetable).length) { merged.timetable = structuredClone(DEFAULTS.timetable); merged.bells = structuredClone(DEFAULTS.bells); }
+    else if ((raw.scheduleVersion || 1) < DEFAULTS.scheduleVersion) migrateSchedule(merged, raw);
+    merged.scheduleVersion = DEFAULTS.scheduleVersion;
     return merged;
   } catch { return structuredClone(DEFAULTS); }
 }
 const S = load();
+try { if ((JSON.parse(localStorage.getItem(STORE) || '{}').scheduleVersion || 0) !== S.scheduleVersion && localStorage.getItem(STORE)) localStorage.setItem(STORE, JSON.stringify(S)); } catch {}
 function save() { try { localStorage.setItem(STORE, JSON.stringify(S)); } catch {} }
 
 /* ---------- Utilità ---------- */

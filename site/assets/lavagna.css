@@ -75,16 +75,16 @@ textarea:focus,input:focus,select:focus{border-color:var(--aqua);outline:0}
 .next-line b{color:#fff}
 .dash-right{display:flex;flex-direction:column;gap:clamp(14px,1.4vw,28px);min-height:0}
 .agenda{flex:1;min-height:0;display:flex;flex-direction:column}
-.agenda .frame{flex:1;min-height:160px;border-radius:16px;overflow:hidden;background:#fff;position:relative}
+.agenda .frame{flex:1;min-height:0;border-radius:16px;overflow:hidden;background:#fff;position:relative}
 .agenda iframe{position:absolute;top:0;left:0;width:calc(100% + 24px);height:100%;border:0;display:block}
-.today{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:6px}
-.today li{display:grid;grid-template-columns:4.2em 1fr auto;align-items:center;gap:.8em;padding:.45em .8em;border-radius:12px;font-weight:700;font-size:1.05em}
+.today{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:4px}
+.today li{display:grid;grid-template-columns:4.2em 1fr auto;align-items:center;gap:.8em;padding:.38em .8em;border-radius:12px;font-weight:700;font-size:1.05em}
 .today .t{color:var(--soft);font-variant-numeric:tabular-nums;font-weight:600}
 .today .n{color:var(--dim);font-size:.8em;font-weight:700}
 .today li.past{opacity:.38}
 .today li.now{background:var(--aqua);color:#06251f}
 .today li.now .t,.today li.now .n{color:#06251f}
-.today li.brk{font-size:.9em;font-weight:600;padding:.25em .8em;color:var(--yellow);background:rgba(245,197,66,.08);border:1px dashed rgba(245,197,66,.35)}
+.today li.brk{font-size:.85em;font-weight:600;padding:.18em .8em;color:var(--yellow);background:rgba(245,197,66,.08);border:1px dashed rgba(245,197,66,.35)}
 .today li.brk .t{color:rgba(245,197,66,.75)}
 .today li.brk .n{color:rgba(245,197,66,.7)}
 .today li.brk.now{background:var(--yellow);color:#2b2205;border-style:solid}
@@ -228,3 +228,29 @@ body.exam-mode .board{grid-template-columns:1fr}
 .sync-status{margin-top:.8em;padding:.6em .9em;border-radius:12px;background:rgba(61,212,194,.1);color:var(--aqua);font-weight:700;font-size:.92em}
 .sync-status.err{background:rgba(239,91,91,.12);color:#ffb4b4}
 input[type=password]{user-select:text;-webkit-user-select:text;background:#0e1d31;border:2px solid var(--line);border-radius:14px;padding:.6em .8em;width:100%;color:#fff}
+
+/* Addobbi stagionali (sopra tutto, ma non intercettano i tocchi) */
+.decor{position:fixed;inset:0;pointer-events:none;z-index:30}
+.decor canvas{position:absolute;inset:0;width:100%;height:100%}
+body.exam-mode .decor,body.video-full .decor{display:none}
+.garland{position:absolute;left:0;right:0;top:0;height:46px;display:flex;justify-content:space-around;align-items:flex-start}
+.garland.lights:before{content:'';position:absolute;left:-2%;right:-2%;top:-18px;height:40px;border-bottom:2px solid #2f4a3a;border-radius:0 0 50% 50%/0 0 100% 100%;opacity:.8}
+.garland.lights i{position:relative;top:12px;width:12px;height:18px;border-radius:50% 50% 45% 45%;background:var(--c);box-shadow:0 0 14px 3px var(--c);animation:twinkle 2.4s ease-in-out infinite}
+.garland.lights i:nth-child(odd){top:17px}
+.garland.lights i:before{content:'';position:absolute;top:-5px;left:3px;width:6px;height:6px;border-radius:2px;background:#5a6b5f}
+@keyframes twinkle{0%,100%{opacity:1;filter:brightness(1.15)}50%{opacity:.45;filter:brightness(.7)}}
+.garland.flags{height:40px}
+.garland.flags:before{content:'';position:absolute;left:0;right:0;top:4px;height:2px;background:rgba(255,255,255,.55)}
+.garland.flags i{position:relative;top:5px;width:30px;height:34px;background:var(--c);clip-path:polygon(0 0,100% 0,50% 100%);opacity:.92;transform-origin:top center;animation:flutter 3s ease-in-out infinite}
+.garland.flags i:nth-child(3n){animation-delay:.7s}.garland.flags i:nth-child(3n+1){animation-delay:1.4s}
+@keyframes flutter{0%,100%{transform:rotate(-4deg)}50%{transform:rotate(4deg)}}
+.sun-glow{position:absolute;right:-12vmin;top:-12vmin;width:46vmin;height:46vmin;border-radius:50%;background:radial-gradient(circle,rgba(255,214,102,.55) 0%,rgba(255,180,60,.22) 38%,transparent 70%);animation:sunpulse 6s ease-in-out infinite}
+@keyframes sunpulse{0%,100%{transform:scale(1)}50%{transform:scale(1.06)}}
+body[data-season=natale] .rail-brand span:before{content:'';position:absolute;left:50%;top:-14px;width:30px;height:20px;transform:translateX(-50%) rotate(-12deg);background:#d9363e;border-radius:60% 60% 8px 8px/90% 90% 8px 8px;box-shadow:0 6px 0 -1px #fff}
+body[data-season] .topline{padding-top:clamp(26px,2.4vw,44px)}
+body[data-season=""] .topline{padding-top:clamp(12px,1.1vw,22px)}
+
+/* La colonna di destra si adatta: il calendario usa lo spazio che resta, senza far scorrere la pagina */
+.dash-right>.panel:not(.agenda){flex-shrink:0}
+.dash-right>.agenda{flex:1 1 0;min-height:0;overflow:hidden}
+.dash-right>.agenda h2{flex-shrink:0}

@@ -225,3 +225,6 @@ body.exam-mode .board{grid-template-columns:1fr}
 .ebook-t{grid-area:t;font-weight:800;font-family:var(--head);line-height:1.25}
 .ebook-m{grid-area:m;color:var(--soft);font-size:.85em;font-weight:600}
 .ebook-p{grid-area:p;display:flex;align-items:center;gap:6px;font-size:.8em;font-weight:800;color:var(--aqua);white-space:nowrap;max-width:11em;justify-content:flex-end;text-align:right}
+.sync-status{margin-top:.8em;padding:.6em .9em;border-radius:12px;background:rgba(61,212,194,.1);color:var(--aqua);font-weight:700;font-size:.92em}
+.sync-status.err{background:rgba(239,91,91,.12);color:#ffb4b4}
+input[type=password]{user-select:text;-webkit-user-select:text;background:#0e1d31;border:2px solid var(--line);border-radius:14px;padding:.6em .8em;width:100%;color:#fff}

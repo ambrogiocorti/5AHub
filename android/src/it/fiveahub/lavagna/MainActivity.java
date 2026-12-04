@@ -1,16 +1,12 @@
 package it.fiveahub.lavagna;
 
-import android.Manifest;
 import android.app.Activity;
 import android.content.Intent;
-import android.content.pm.PackageManager;
 import android.net.Uri;
-import android.os.Build;
 import android.os.Bundle;
 import android.view.View;
 import android.view.Window;
 import android.view.WindowManager;
-import android.webkit.PermissionRequest;
 import android.webkit.WebChromeClient;
 import android.webkit.WebResourceError;
 import android.webkit.WebResourceRequest;
@@ -26,10 +22,8 @@ import android.webkit.WebViewClient;
 public class MainActivity extends Activity {
     private static final String HOST = "5ahub.it";
     private static final String START = "https://5ahub.it/lavagna.html";
-    private static final int MIC_REQUEST = 42;
 
     private WebView web;
-    private PermissionRequest pendingMic;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -48,7 +42,7 @@ public class MainActivity extends Activity {
         s.setCacheMode(WebSettings.LOAD_DEFAULT);
         s.setTextZoom(100);
         s.setAllowFileAccess(false);
-        s.setUserAgentString(s.getUserAgentString() + " 5AHubLavagna/1.0");
+        s.setUserAgentString(s.getUserAgentString() + " 5AHubLavagna/1.1");
 
         web.setWebViewClient(new WebViewClient() {
             @Override
@@ -67,15 +61,7 @@ public class MainActivity extends Activity {
             }
         });
 
-        web.setWebChromeClient(new WebChromeClient() {
-            @Override
-            public void onPermissionRequest(final PermissionRequest request) {
-                runOnUiThread(new Runnable() {
-                    @Override
-                    public void run() { handleWebPermission(request); }
-                });
-            }
-        });
+        web.setWebChromeClient(new WebChromeClient());
 
         setContentView(web);
         if (savedInstanceState == null || web.restoreState(savedInstanceState) == null) {
@@ -102,36 +88,6 @@ public class MainActivity extends Activity {
                 + "<a href='" + START + "' style='margin-top:24px;padding:18px 40px;border-radius:18px;background:#3dd4c2;"
                 + "color:#06251f;font-size:24px;font-weight:800;text-decoration:none'>Riprova</a></body></html>";
         view.loadDataWithBaseURL(null, html, "text/html", "utf-8", START);
-    }
-
-    /** Microfono per il fonometro: concesso solo alle pagine di 5ahub.it. */
-    private void handleWebPermission(PermissionRequest request) {
-        Uri origin = request.getOrigin();
-        boolean trusted = origin != null && origin.getHost() != null
-                && (origin.getHost().equals(HOST) || origin.getHost().endsWith("." + HOST));
-        boolean wantsMic = false;
-        for (String r : request.getResources()) {
-            if (PermissionRequest.RESOURCE_AUDIO_CAPTURE.equals(r)) wantsMic = true;
-        }
-        if (!trusted || !wantsMic) { request.deny(); return; }
-        if (Build.VERSION.SDK_INT >= 23
-                && checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
-            pendingMic = request;
-            requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO}, MIC_REQUEST);
-            return;
-        }
-        request.grant(new String[]{PermissionRequest.RESOURCE_AUDIO_CAPTURE});
-    }
-
-    @Override
-    public void onRequestPermissionsResult(int code, String[] permissions, int[] results) {
-        if (code != MIC_REQUEST || pendingMic == null) return;
-        if (results.length > 0 && results[0] == PackageManager.PERMISSION_GRANTED) {
-            pendingMic.grant(new String[]{PermissionRequest.RESOURCE_AUDIO_CAPTURE});
-        } else {
-            pendingMic.deny();
-        }
-        pendingMic = null;
     }
 
     @Override

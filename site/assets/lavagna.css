@@ -11,7 +11,8 @@ button:disabled{opacity:.4;cursor:not-allowed}
 h1,h2,h3{font-family:var(--head);letter-spacing:-.03em;margin:0;line-height:1.15}
 p{margin:0}
 svg{display:block;flex-shrink:0}
-textarea,input[type=text],input[type=time],input[type=number],select{user-select:text;-webkit-user-select:text;background:#0e1d31;border:2px solid var(--line);border-radius:14px;padding:.6em .8em;width:100%}
+textarea,input[type=text],input[type=time],input[type=date],input[type=number],select{user-select:text;-webkit-user-select:text;background:#0e1d31;border:2px solid var(--line);border-radius:14px;padding:.6em .8em;width:100%}
+input,textarea,select{color-scheme:dark}
 textarea:focus,input:focus,select:focus{border-color:var(--aqua);outline:0}
 .boot{height:100vh;display:grid;place-items:center;color:var(--soft);font-size:1.4em}
 
@@ -170,3 +171,41 @@ body.video-full .stage>.view{z-index:41}
 body.video-full .stage>.view .dash{visibility:hidden}
 body.video-full .clock-card{-webkit-backdrop-filter:none;backdrop-filter:none}
 body.video-full .vid-ctrl{visibility:visible;position:fixed;right:32px;bottom:32px}
+
+/* Conti alla rovescia (Schermo) */
+.countdowns{display:flex;gap:clamp(10px,1vw,20px);margin-top:clamp(14px,1.6vw,32px);flex-wrap:wrap;position:relative;z-index:1}
+.cd{display:grid;grid-template-columns:auto 1fr;grid-template-rows:auto auto;column-gap:.45em;align-items:baseline;padding:.55em .95em;border-radius:16px;background:rgba(8,18,34,.5);border:1px solid rgba(255,255,255,.16);-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px)}
+.cd b{grid-row:1/3;font:800 clamp(30px,2.6vw,56px)/1 var(--head);font-variant-numeric:tabular-nums;letter-spacing:-.03em}
+.cd span{color:var(--soft);font-weight:700;font-size:.85em}
+.cd small{color:#fff;font-weight:700;font-size:.9em;white-space:nowrap}
+.cd.pin{border-color:rgba(61,212,194,.65)}
+.cd.pin b{color:var(--aqua)}
+.cd-row{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:8px;align-items:center;padding-bottom:10px;border-bottom:1px solid var(--line)}
+.cd-row input[data-k=name]{grid-column:1/-1}
+.cd-row input{padding:.45em .6em}
+
+/* Verifiche in arrivo (Schermo) */
+.tests{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:6px}
+.tests li{display:grid;grid-template-columns:6.2em 1fr;gap:.8em;align-items:baseline;padding:.45em .8em;border-radius:12px;background:rgba(239,91,91,.12);border-left:4px solid var(--red)}
+.tests .when{color:#ffb4b4;font-weight:800;font-size:.9em;white-space:nowrap}
+.tests .what{font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tests .what b{font-weight:800}
+
+/* Modalità verifica */
+.exam-setup{max-width:1100px;margin:0 auto;display:flex;flex-direction:column;gap:clamp(14px,1.4vw,26px)}
+.x-time{font:800 clamp(44px,4vw,84px)/1 var(--head);font-variant-numeric:tabular-nums;min-width:3.2em;text-align:center}
+body.exam-mode .rail,body.exam-mode .topline{display:none}
+body.exam-mode .board{grid-template-columns:1fr}
+.exam{height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;gap:clamp(10px,2vh,30px);position:relative}
+.exam-subject{font:800 clamp(56px,7.5vw,170px)/1 var(--head);letter-spacing:-.04em}
+.exam-due{font:700 clamp(26px,2.6vw,56px) var(--head);color:var(--soft)}
+.exam-due b{color:#fff}
+.exam-left{font:800 clamp(90px,13vw,300px)/1 var(--head);letter-spacing:-.05em;font-variant-numeric:tabular-nums;color:var(--aqua)}
+.exam-bar{width:min(80%,1400px);height:18px;border-radius:99px;background:#0c1a2d;overflow:hidden}
+.exam-bar i{display:block;height:100%;width:0;border-radius:inherit;background:linear-gradient(90deg,var(--blue),var(--aqua));transition:width 1s linear}
+.exam-foot{position:absolute;left:0;right:0;bottom:0;display:flex;justify-content:space-between;align-items:center}
+.exam-now{color:var(--dim);font-weight:700;font-size:1.1em}
+.exam.last .exam-left{color:var(--yellow)}
+.exam.last .exam-bar i{background:var(--yellow)}
+.exam.over .exam-left{color:var(--red);font-size:clamp(70px,9vw,200px);animation:blink 1.2s steps(2) infinite}
+.exam.over .exam-bar i{background:var(--red)}

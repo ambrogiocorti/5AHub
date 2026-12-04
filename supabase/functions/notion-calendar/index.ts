@@ -8,6 +8,10 @@
  *   function created (tagged source=5ahub-notion) and creates, updates, moves or deletes only what changed.
  * - New items also become push notifications (hub_push_events, category "calendar").
  * Deploy with JWT verification OFF.
+ *
+ * GET ?upcoming=1 is public (no secret): it returns the next 14 days of the calendar for the
+ * classroom board (5ahub.it/lavagna.html). It only exposes what the public Google calendars
+ * already show: day, time, type, subject and title.
  */
 import {
   addDays, buildEvent, colorFor, dayLabel, findDuplicates, fingerprintSource, planSync, readNotionPage, romeToday,
@@ -273,7 +277,40 @@ async function sync() {
   };
 }
 
+const CORS = {
+  'Access-Control-Allow-Origin': '*',
+  'Access-Control-Allow-Methods': 'GET, OPTIONS',
+  'Access-Control-Allow-Headers': 'apikey, authorization, content-type, x-client-info',
+};
+
+/** Public, read-only list for the board: next 14 days, sorted by day and time. */
+async function upcoming(): Promise<Response> {
+  if (!env('NOTION_TOKEN')) return Response.json({ok: false, error: 'Notion non configurato'}, {status: 503, headers: CORS});
+  const today = romeToday();
+  const until = addDays(today, 14);
+  const tasks = await notionTasks(today);
+  const items = tasks
+    .filter((t) => t.start.slice(0, 10) <= until)
+    .map((t) => ({
+      day: t.start.slice(0, 10),
+      time: t.start.length > 10 ? t.start.slice(11, 16) : '',
+      kind: t.kind,
+      subject: t.subject,
+      title: t.title.slice(0, 140),
+    }))
+    .sort((a, b) => (a.day + a.time).localeCompare(b.day + b.time));
+  return Response.json({ok: true, today, items}, {headers: {...CORS, 'Cache-Control': 'public, max-age=120'}});
+}
+
 Deno.serve(async (req: Request) => {
+  if (req.method === 'OPTIONS') return new Response(null, {status: 204, headers: CORS});
+  if (req.method === 'GET') {
+    if (!new URL(req.url).searchParams.has('upcoming')) return new Response('Not found', {status: 404, headers: CORS});
+    try { return await upcoming(); } catch (err) {
+      console.error('Elenco prossimi impegni non riuscito:', err);
+      return Response.json({ok: false, error: 'Calendario non disponibile'}, {status: 502, headers: CORS});
+    }
+  }
   if (req.method !== 'POST') return new Response('Method not allowed', {status: 405});
   if (!await validSecret(req.headers.get('x-5ahub-secret') || '')) return new Response('Unauthorized', {status: 401});
   try {

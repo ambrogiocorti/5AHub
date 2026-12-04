@@ -86,6 +86,9 @@ const P = {
   settings: '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.9l.1.1-1.9 1.9-.1-.1a1.7 1.7 0 0 0-1.9-.3l-1.1.5V21h-2.7v-2.1l-1.1-.5a1.7 1.7 0 0 0-1.9.3l-.1.1-1.9-1.9.1-.1A1.7 1.7 0 0 0 7.5 15L7 14H5v-4h2l.5-1a1.7 1.7 0 0 0-.3-1.9l-.1-.1L9 5.1l.1.1A1.7 1.7 0 0 0 11 5.5l1-.5V3h3v2l1 .5a1.7 1.7 0 0 0 1.9-.3l.1-.1L20 7l-.1.1A1.7 1.7 0 0 0 19.5 9l.5 1h2v4h-2l-.6 1Z"/>',
   full: '<path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/>',
   back: '<path d="M19 12H5m7-7-7 7 7 7"/>',
+  sound: '<path d="M11 5 6 9H3v6h3l5 4V5Z"/><path d="M15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13"/>',
+  muted: '<path d="M11 5 6 9H3v6h3l5 4V5Z"/><path d="m16 9 6 6M22 9l-6 6"/>',
+  shrink: '<path d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5"/>',
   play: '<path d="M7 4v16l13-8L7 4Z" fill="currentColor"/>',
   pause: '<path d="M7 4h3v16H7zM14 4h3v16h-3z" fill="currentColor"/>',
   reset: '<path d="M4 11a8 8 0 1 1 2.3 5.7M4 20v-5h5"/>',
@@ -133,23 +136,25 @@ async function loadBackgrounds() {
   if (now !== shownBg && (route === 'dash' || route === 'impostazioni')) render();
 }
 function bgVideo(bg) {
-  return `<video class="bg-video" src="${BG_DIR}${esc(bg.file)}" ${bg.poster ? `poster="${BG_DIR}${esc(bg.poster)}"` : ''} autoplay muted loop playsinline preload="auto" aria-hidden="true" tabindex="-1"></video><div class="bg-shade"></div>`;
+  return `<video class="bg-video" src="${BG_DIR}${esc(bg.file)}" ${bg.poster ? `poster="${BG_DIR}${esc(bg.poster)}"` : ''} autoplay ${bgMuted ? 'muted' : ''} loop playsinline preload="auto" tabindex="-1"></video><div class="bg-shade"></div>`;
 }
-function openPlayer(bg) {
-  closePlayer();
-  const box = document.createElement('div');
-  box.className = 'player'; box.id = 'player';
-  box.innerHTML = `<video src="${BG_DIR}${esc(bg.file)}" autoplay playsinline controls></video><button class="btn" data-close-player>✕ Chiudi</button>`;
-  document.body.appendChild(box);
-  const v = box.querySelector('video');
-  v.addEventListener('ended', closePlayer);
-  box.querySelector('[data-close-player]').addEventListener('click', closePlayer);
-  document.querySelectorAll('.bg-video').forEach(x => x.pause());
+// Controlli del video: muto all'avvio; l'audio si attiva senza uscire dalla schermata.
+let bgMuted = true;
+let bgFull = false;
+function videoControls() {
+  return `<div class="vid-ctrl">
+    <button class="vbtn" data-act="bg-mute" aria-label="${bgMuted ? 'Attiva audio' : 'Disattiva audio'}" title="${bgMuted ? 'Attiva audio' : 'Disattiva audio'}">${icon(bgMuted ? 'muted' : 'sound')}</button>
+    <button class="vbtn" data-act="bg-full" aria-label="${bgFull ? 'Esci da schermo intero' : 'Video a schermo intero'}" title="${bgFull ? 'Esci da schermo intero' : 'Video a schermo intero'}">${icon(bgFull ? 'shrink' : 'full')}</button></div>`;
 }
-function closePlayer() {
-  const box = document.querySelector('#player'); if (!box) return;
-  box.querySelector('video')?.pause(); box.remove();
-  document.querySelectorAll('.bg-video').forEach(x => x.play().catch(() => {}));
+function paintVideoControls() { const c = document.querySelector('.vid-ctrl'); if (c) c.outerHTML = videoControls(); }
+function setVideoFull(on) {
+  bgFull = on;
+  document.body.classList.toggle('video-full', on);
+  if (!IN_APP && document.fullscreenEnabled) {
+    if (on && !document.fullscreenElement) document.documentElement.requestFullscreen().catch(() => {});
+    if (!on && document.fullscreenElement) document.exitFullscreen().catch(() => {});
+  }
+  paintVideoControls();
 }
 
 function shell() {
@@ -174,6 +179,7 @@ function shell() {
 }
 function render() {
   if (cleanup) { try { cleanup(); } catch {} cleanup = null; }
+  if (bgFull) { bgFull = false; document.body.classList.remove('video-full'); }
   route = routeFromHash();
   root.innerHTML = shell();
   document.title = (VIEWS.find(v => v[0] === route)[2]) + ' · Lavagna 5AHub';
@@ -254,7 +260,7 @@ function dashHTML() {
   const url = agendaUrl();
   return `<div class="dash">
     <div class="dash-left">
-      <div class="clock-card"><div class="eyebrow">Classe ${esc(config.className || '5A')} · ${esc(config.academicYear || '')}</div><div class="big-time" id="d-time"></div><div class="big-date" id="d-date"></div>${currentBackground() ? `<div class="row" style="margin-top:1.4em"><button class="btn small" data-act="bg-play">${icon('play', 18)} Guarda il video con l'audio</button></div>` : ''}</div>
+      <div class="clock-card"><div class="eyebrow">Classe ${esc(config.className || '5A')} · ${esc(config.academicYear || '')}</div><div class="big-time" id="d-time"></div><div class="big-date" id="d-date"></div>${currentBackground() ? videoControls() : ''}</div>
       <div class="panel" id="d-period"></div>
     </div>
     <div class="dash-right">
@@ -468,7 +474,13 @@ root.addEventListener('click', e => {
       else document.documentElement.requestFullscreen?.().catch(() => toast('Schermo intero non disponibile'));
       break;
     case 'draw': doDraw(); break;
-    case 'bg-play': { const bg = currentBackground(); if (bg) openPlayer(bg); break; }
+    case 'bg-mute': {
+      bgMuted = !bgMuted;
+      const v = document.querySelector('.bg-video');
+      if (v) { v.muted = bgMuted; if (!bgMuted) { v.volume = 1; v.play().catch(() => {}); } }
+      paintVideoControls(); break;
+    }
+    case 'bg-full': setVideoFull(!bgFull); break;
     case 'bg-set': S.bg = el.dataset.bg; save(); rerenderView(); toast('Sfondo aggiornato: apri «Schermo» per vederlo'); break;
     case 'undo-draw': { const n = S.drawn.pop(); if (n) { const h = S.history.findIndex(x => x.name === n); if (h >= 0) S.history.splice(h, 1); lastPick = ''; save(); toast(`${n} rimesso nel mazzo`); rerenderView(); } break; }
     case 'new-round': if (confirmSoft(el, 'Tocca di nuovo per confermare')) { S.drawn = []; lastPick = ''; save(); toast('Nuovo giro: tutti di nuovo in gioco'); rerenderView(); } break;
@@ -520,7 +532,7 @@ root.addEventListener('change', e => {
   if (t.dataset.ttDay) { const d = t.dataset.ttDay; S.timetable[d] ||= {}; S.timetable[d][t.dataset.ttBell] = t.value.trim().slice(0, 40); save(); return; }
 });
 window.addEventListener('keydown', e => {
-  if (e.key === 'Escape') closePlayer();
+  if (e.key === 'Escape' && bgFull) setVideoFull(false);
   if (/^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName)) return;
   if (e.code === 'Space' || e.key === 'Enter') {
     if (route === 'estrai') { e.preventDefault(); drawPool().length ? doDraw() : null; }
@@ -528,6 +540,7 @@ window.addEventListener('keydown', e => {
   }
 });
 window.addEventListener('hashchange', render);
+document.addEventListener('fullscreenchange', () => { if (!document.fullscreenElement && bgFull) setVideoFull(false); });
 
 /* ---------- Schermo sempre acceso ---------- */
 let wakeLock = null;

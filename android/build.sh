@@ -9,7 +9,10 @@ JAR=$SDK/platforms/android-23/android.jar
 KS=${1:-$HOME/.5ahub-lavagna.keystore}
 PASS=${KS_PASS:-lavagna5a}
 rm -rf build && mkdir -p build/gen build/obj
-aapt package -f -0 arsc -m -J build/gen -M AndroidManifest.xml -S res -I "$JAR" -F build/unaligned.apk
+# Elenco studenti: android/studenti.txt (un nome per riga) resta fuori da GitHub e finisce solo nell'APK.
+ASSETS=()
+if [ -f studenti.txt ]; then mkdir -p build/assets && cp studenti.txt build/assets/ && ASSETS=(-A build/assets); fi
+aapt package -f -0 arsc -m -J build/gen -M AndroidManifest.xml -S res "${ASSETS[@]}" -I "$JAR" -F build/unaligned.apk
 javac -nowarn -Xlint:-options -source 8 -target 8 -encoding UTF-8 -bootclasspath "$JAR" -d build/obj \
   $(find src build/gen -name '*.java')
 dalvik-exchange --dex --output=build/classes.dex build/obj

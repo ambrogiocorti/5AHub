@@ -26,17 +26,6 @@
   ],
   "shortcuts": [
     {
-      "name": "Lavagna di classe",
-      "short_name": "Lavagna",
-      "url": "./lavagna.html",
-      "icons": [
-        {
-          "src": "assets/icon-192.png",
-          "sizes": "192x192"
-        }
-      ]
-    },
-    {
       "name": "Calendario",
       "short_name": "Calendario",
       "url": "./#/calendario",

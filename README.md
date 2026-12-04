@@ -46,6 +46,10 @@ android/build.sh            # crea android/Lavagna-5A.apk
 
 Per aggiornare un'app già installata serve la stessa chiave di firma (keystore): altrimenti va disinstallata prima, e i dati della lavagna si perdono (esporta prima il backup dalle impostazioni).
 
+### Addobbi
+
+La lavagna si addobba da sola in base alla festività vicina: **Natale** (1° dicembre – Epifania: neve e lucine), **Carnevale** (fino al sabato grasso ambrosiano: coriandoli e bandierine), **Pasqua** (le due settimane prima fino al martedì dopo Pasquetta: petali e bandierine pastello), **Estate** (20 maggio – 15 settembre: sole e bolle). La data di Pasqua è calcolata per ogni anno. Dalle Impostazioni si può scegliere un tema fisso o nessuno; durante la modalità verifica gli addobbi sono nascosti.
+
 ### Video di sfondo
 
 I video stanno in `site/assets/sfondi/` e sono elencati in `site/assets/sfondi/sfondi.json`. Per aggiungerne o cambiarne uno:

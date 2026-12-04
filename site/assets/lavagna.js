@@ -46,6 +46,7 @@ const DEFAULTS = {
   lastGroups: [],
   timerLast: 600,
   bg: 'auto',            // 'auto' (per data), 'none' oppure il nome del file in assets/sfondi
+  decor: 'auto',         // addobbi: 'auto' (in base alla festività vicina), 'natale', 'carnevale', 'pasqua', 'estate', 'none'
   // Conti alla rovescia sullo Schermo, dal calendario della classe 2026/27. pin = sempre visibile.
   countdowns: [
     {name: 'Vacanze di Natale', date: '2026-12-23'},
@@ -149,6 +150,8 @@ async function pullSync() {
     const st = r.state || {};
     for (const [f, k] of Object.entries(SYNC_FIELDS)) {
       if (!(k in st) || sync.dirty.has(f)) continue;          // chiave nuova: la riempie questo dispositivo
+      // Un elenco studenti vuoto nel database non cancella quello presente qui: lo invia al database.
+      if (f === 'students' && Array.isArray(st[k].value) && !st[k].value.length && S.students.length) continue;
       const val = JSON.stringify(st[k].value ?? null);
       sync.snap[f] = val;
       if (val !== snapOf(f)) { S[f] = st[k].value; changed = true; }
@@ -319,7 +322,7 @@ function render() {
   root.innerHTML = shell();
   document.title = (VIEWS.find(v => v[0] === route)[2]) + ' · Lavagna 5AHub';
   cleanup = MOUNT[route]?.() || null;
-  tick(); timerPaint();
+  tick(); timerPaint(); fitAgenda();
 }
 function rerenderView() { if (cleanup) { try { cleanup(); } catch {} } document.querySelector('#view').innerHTML = VIEW_HTML[route](); cleanup = MOUNT[route]?.() || null; tick(); timerPaint(); }
 
@@ -481,12 +484,22 @@ async function loadRemote() {
     }
   } catch (e) { console.warn('Dati del portale non disponibili', e); }
 }
+// Il calendario usa lo spazio che resta nella colonna; se è troppo poco viene nascosto.
+function fitAgenda() {
+  const col = document.querySelector('.dash-right'), ag = col?.querySelector('.agenda');
+  if (!ag) return;
+  const gap = parseFloat(getComputedStyle(col).rowGap) || 0;
+  const others = [...col.children].filter(x => x !== ag).reduce((h, x) => h + x.offsetHeight + gap, 0);
+  ag.style.display = col.clientHeight - others < 240 ? 'none' : '';
+}
+window.addEventListener('resize', fitAgenda);
 function tick() {
   const now = new Date();
   const hm = `${pad(now.getHours())}:${pad(now.getMinutes())}`;
   const mini = document.querySelector('#mini-clock'); if (mini) mini.textContent = hm;
   examTick();
   if (route !== 'dash') return;
+  if (now.getSeconds() % 5 === 0) fitAgenda();
   const t = document.querySelector('#d-time'); if (t) t.innerHTML = `${hm}<small>${pad(now.getSeconds())}</small>`;
   const d = document.querySelector('#d-date'); if (d) { const t2 = now.toLocaleDateString('it-IT', {weekday: 'long', day: 'numeric', month: 'long'}); d.textContent = t2.charAt(0).toUpperCase() + t2.slice(1); }
   const p = document.querySelector('#d-period'); if (p) p.innerHTML = periodHTML(now);
@@ -735,6 +748,9 @@ function settingsHTML() {
     <div class="panel"><h2>Conti alla rovescia</h2><p class="muted">Sullo Schermo compaiono i 3 più vicini; quelli con la stella restano sempre.</p>
       <div class="bells" style="margin-top:.8em">${(S.countdowns || []).map((c, i) => `<div class="cd-row"><input type="text" data-cd="${i}" data-k="name" value="${esc(c.name)}" maxlength="30" aria-label="Nome"><input type="date" data-cd="${i}" data-k="date" value="${esc(c.date)}" aria-label="Data"><button class="btn icon small ${c.pin ? 'sel' : ''}" data-act="cd-pin" data-i="${i}" aria-label="Sempre visibile" title="Sempre visibile">★</button><button class="btn icon small danger" data-act="cd-del" data-i="${i}" aria-label="Elimina">×</button></div>`).join('')}</div>
       <div class="row" style="margin-top:1em"><button class="btn small" data-act="cd-add">+ Aggiungi</button><button class="btn small ghost" data-act="cd-reset">Ripristina calendario 5A</button></div></div>
+    <div class="panel"><h2>Addobbi</h2><p class="muted">Decorazioni a tema sulla lavagna. In automatico cambiano da sole con la festività vicina.</p>
+      <div class="row" style="margin-top:1em">${[['auto', 'Automatico' + (seasonFor(new Date()) ? ' · ' + DECOR[seasonFor(new Date())].label : '')], ...Object.entries(DECOR).map(([k, v]) => [k, v.label]), ['none', 'Nessuno']].map(([k, t]) => `<button class="btn small ${(S.decor || 'auto') === k ? 'sel' : ''}" data-act="decor-set" data-decor="${k}">${esc(t)}</button>`).join('')}</div>
+      <p class="hint">Natale dal 1° dicembre all'Epifania · Carnevale fino al sabato grasso ambrosiano · Pasqua dalle due settimane prima · Estate dal 20 maggio. Durante la modalità verifica sono nascosti.</p></div>
     <div class="panel"><h2>Video di sfondo</h2><p class="muted">Compare dietro lo schermo principale.</p>
       <div class="row" style="margin-top:1em">${[['auto', 'Automatico (per data)'], ...backgrounds.map(b => [b.file, b.titolo]), ['none', 'Nessuno']].map(([k, t]) => `<button class="btn small ${(S.bg || 'auto') === k ? 'sel' : ''}" data-act="bg-set" data-bg="${esc(k)}">${esc(t)}</button>`).join('')}</div>
       <p class="hint">${backgrounds.length ? `Oggi: ${esc(currentBackground()?.titolo || 'nessun video')}.` : 'Nessun video in assets/sfondi.'} Per cambiarlo: copia il nuovo .mp4 nella cartella <b>site/assets/sfondi</b> e aggiungilo in <b>sfondi.json</b>, con le date in cui deve comparire.</p></div>
@@ -836,6 +852,7 @@ root.addEventListener('click', e => {
     }
     case 'sync-now': pullSync().then(r => toast(r.ok ? 'Sincronizzato' : (r.error || 'Errore'))); break;
     case 'sync-off': if (confirmSoft(el, 'Tocca di nuovo per confermare')) { sync.pin = ''; sync.ready = false; sync.snap = {}; sync.dirty.clear(); try { localStorage.removeItem(PIN_KEY); } catch {} rerenderView(); } break;
+    case 'decor-set': S.decor = el.dataset.decor; save(); applyDecor(); rerenderView(); break;
     case 'g-make': S.lastGroups = makeGroups(); save(); tone(700, 0, .12); rerenderView(); break;
     case 's-save-students': saveStudents(); rerenderView(); break;
     case 's-add-bell': { const last = S.bells[S.bells.length - 1]; S.bells.push({name: `${S.bells.filter(b => !isBreak(b)).length + 1}ª ora`, start: last?.end || '08:00', end: ''}); save(); rerenderView(); break; }
@@ -884,6 +901,104 @@ window.addEventListener('keydown', e => {
 window.addEventListener('hashchange', render);
 document.addEventListener('fullscreenchange', () => { if (!document.fullscreenElement && bgFull) setVideoFull(false); });
 
+/* ---------- Addobbi in base alla festività vicina ---------- */
+// Pasqua (calcolo di Gauss/Meeus, calendario gregoriano).
+function easter(y) {
+  const a = y % 19, b = Math.floor(y / 100), c = y % 100, d = Math.floor(b / 4), e = b % 4, f = Math.floor((b + 8) / 25);
+  const g = Math.floor((b - f + 1) / 3), h = (19 * a + b - d - g + 15) % 30, i = Math.floor(c / 4), k = c % 4;
+  const l = (32 + 2 * e + 2 * i - h - k) % 7, m = Math.floor((a + 11 * h + 22 * l) / 451);
+  const month = Math.floor((h + l - 7 * m + 114) / 31), day = ((h + l - 7 * m + 114) % 31) + 1;
+  return new Date(y, month - 1, day);
+}
+const addDaysD = (d, n) => new Date(d.getFullYear(), d.getMonth(), d.getDate() + n);
+function seasonFor(now) {
+  const d = dayStart(now), y = d.getFullYear(), md = (d.getMonth() + 1) * 100 + d.getDate();
+  if (md >= 1201 || md <= 106) return 'natale';                       // 1 dicembre – Epifania
+  const e = easter(y);
+  if (d >= addDaysD(e, -60) && d <= addDaysD(e, -42)) return 'carnevale'; // fino al sabato grasso ambrosiano
+  if (d >= addDaysD(e, -14) && d <= addDaysD(e, 2)) return 'pasqua';     // due settimane prima – martedì dopo Pasquetta
+  if (md >= 520 && md <= 915) return 'estate';                         // ultime settimane di scuola e vacanze
+  return null;
+}
+const DECOR = {
+  natale: {label: 'Natale', kind: 'snow', colors: ['#ffffff', '#eaf4ff', '#dbe9ff'], garland: 'lights', lights: ['#ef5b5b', '#f5c542', '#34c77b', '#4f86f0', '#f27ab8']},
+  carnevale: {label: 'Carnevale', kind: 'confetti', colors: ['#ef5b5b', '#f5c542', '#34c77b', '#4f86f0', '#b48cf2', '#f27ab8', '#3dd4c2'], garland: 'flags'},
+  pasqua: {label: 'Pasqua', kind: 'petals', colors: ['#ffd1e8', '#fff2b3', '#c9f2d9', '#d6e4ff', '#e8d9ff'], garland: 'flags'},
+  estate: {label: 'Estate', kind: 'bubbles', colors: ['#bdf3ff', '#ffe9a8', '#ffffff'], garland: 'sun'}
+};
+const decor = {theme: null, canvas: null, ctx: null, parts: [], raf: 0, last: 0, w: 0, h: 0};
+function decorTheme() { return S.decor === 'none' ? null : S.decor && S.decor !== 'auto' ? (DECOR[S.decor] ? S.decor : null) : seasonFor(new Date()); }
+function garlandHTML(t) {
+  const conf = DECOR[t];
+  if (conf.garland === 'lights') {
+    const n = Math.max(14, Math.round(innerWidth / 70));
+    return `<div class="garland lights">${Array.from({length: n}, (_, i) => `<i style="--c:${conf.lights[i % conf.lights.length]};animation-delay:${(i % 5) * .45}s"></i>`).join('')}</div>`;
+  }
+  if (conf.garland === 'flags') {
+    const n = Math.max(16, Math.round(innerWidth / 60));
+    return `<div class="garland flags">${Array.from({length: n}, (_, i) => `<i style="--c:${conf.colors[i % conf.colors.length]}"></i>`).join('')}</div>`;
+  }
+  return '<div class="sun-glow"></div>';
+}
+function makePart(t, fresh) {
+  const conf = DECOR[t], w = decor.w, h = decor.h, r = Math.random;
+  const p = {x: r() * w, y: fresh ? r() * h : -20, c: conf.colors[Math.floor(r() * conf.colors.length)], a: r() * Math.PI * 2, va: (r() - .5) * .06, sway: r() * Math.PI * 2};
+  if (conf.kind === 'snow') Object.assign(p, {s: 1.2 + r() * 3.2, vy: .25 + r() * .65, o: .45 + r() * .5});
+  if (conf.kind === 'confetti') Object.assign(p, {s: 4 + r() * 5, vy: .9 + r() * 1.4, o: .85});
+  if (conf.kind === 'petals') Object.assign(p, {s: 4 + r() * 5, vy: .4 + r() * .7, o: .75});
+  if (conf.kind === 'bubbles') Object.assign(p, {s: 4 + r() * 11, vy: -(.2 + r() * .5), o: .18 + r() * .22, y: fresh ? r() * h : h + 20});
+  return p;
+}
+function decorFrame(t) {
+  decor.raf = requestAnimationFrame(decorFrame);
+  if (t - decor.last < 33) return;                                       // ~30 fps, leggero per la lavagna
+  decor.last = t;
+  const {ctx, w, h} = decor, conf = DECOR[decor.theme];
+  ctx.clearRect(0, 0, w, h);
+  for (const p of decor.parts) {
+    p.sway += .02; p.a += p.va; p.y += p.vy; p.x += Math.sin(p.sway) * (conf.kind === 'confetti' ? .9 : .45);
+    if (p.vy > 0 && p.y > h + 20) Object.assign(p, makePart(decor.theme, false));
+    if (p.vy < 0 && p.y < -30) Object.assign(p, makePart(decor.theme, false));
+    ctx.globalAlpha = p.o; ctx.fillStyle = p.c; ctx.strokeStyle = p.c;
+    if (conf.kind === 'snow') { ctx.beginPath(); ctx.arc(p.x, p.y, p.s, 0, 6.283); ctx.fill(); }
+    else if (conf.kind === 'confetti') { ctx.save(); ctx.translate(p.x, p.y); ctx.rotate(p.a); ctx.fillRect(-p.s / 2, -p.s / 4, p.s, p.s / 2); ctx.restore(); }
+    else if (conf.kind === 'petals') { ctx.save(); ctx.translate(p.x, p.y); ctx.rotate(p.a); ctx.beginPath(); ctx.ellipse(0, 0, p.s, p.s / 2, 0, 0, 6.283); ctx.fill(); ctx.restore(); }
+    else { ctx.lineWidth = 1.5; ctx.beginPath(); ctx.arc(p.x, p.y, p.s, 0, 6.283); ctx.stroke(); ctx.globalAlpha = p.o * .5; ctx.beginPath(); ctx.arc(p.x - p.s / 3, p.y - p.s / 3, p.s / 4, 0, 6.283); ctx.fill(); }
+  }
+  ctx.globalAlpha = 1;
+}
+function decorResize() {
+  if (!decor.canvas) return;
+  const dpr = Math.min(2, devicePixelRatio || 1);
+  decor.w = innerWidth; decor.h = innerHeight;
+  decor.canvas.width = decor.w * dpr; decor.canvas.height = decor.h * dpr;
+  decor.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+}
+function applyDecor() {
+  const t = decorTheme();
+  const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  if (t === decor.theme && document.querySelector('#decor')) return;
+  cancelAnimationFrame(decor.raf); decor.raf = 0;
+  document.querySelector('#decor')?.remove();
+  document.body.dataset.season = t || '';
+  decor.theme = t;
+  if (!t) return;
+  const box = document.createElement('div');
+  box.id = 'decor'; box.className = 'decor'; box.setAttribute('aria-hidden', 'true');
+  box.innerHTML = `<canvas></canvas>${garlandHTML(t)}`;
+  document.body.appendChild(box);
+  decor.canvas = box.querySelector('canvas'); decor.ctx = decor.canvas.getContext('2d');
+  decorResize();
+  const n = Math.round(Math.min(90, Math.max(30, decor.w * decor.h / 26000)) * ({confetti: .8, bubbles: .45}[DECOR[t].kind] || 1));
+  decor.parts = Array.from({length: reduce ? 0 : n}, () => makePart(t, true));
+  if (!reduce) decor.raf = requestAnimationFrame(decorFrame);
+}
+window.addEventListener('resize', () => { decorResize(); if (decor.theme) { const g = document.querySelector('#decor .garland'); if (g) g.outerHTML = garlandHTML(decor.theme); } });
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'hidden') { cancelAnimationFrame(decor.raf); decor.raf = 0; }
+  else if (decor.theme && !decor.raf && decor.parts.length) decor.raf = requestAnimationFrame(decorFrame);
+});
+
 /* ---------- Schermo sempre acceso ---------- */
 let wakeLock = null;
 async function keepAwake() { try { if ('wakeLock' in navigator && document.visibilityState === 'visible') wakeLock = await navigator.wakeLock.request('screen'); } catch {} }
@@ -902,6 +1017,8 @@ keepAwake();
 loadRemote();
 loadUpcoming();
 pullSync();
+applyDecor();
+setInterval(applyDecor, 10 * 60 * 1000);   // cambia tema da solo quando arriva la festività
 setInterval(() => { if (document.visibilityState === 'visible') pullSync(); }, 30000);
 document.addEventListener('focusout', () => setTimeout(() => { if (refreshPending) refreshAfterSync(); }, 50));
 setInterval(() => { loadRemote(); loadBackgrounds(); loadUpcoming(); }, 5 * 60 * 1000);

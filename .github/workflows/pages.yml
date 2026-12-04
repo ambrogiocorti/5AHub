@@ -9,12 +9,12 @@ permissions:
   id-token: write
 concurrency:
   group: "pages"
-  cancel-in-progress: true
+  cancel-in-progress: false
 jobs:
-  deploy:
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
+  # Due job separati (come il modello ufficiale di GitHub Pages): l'archivio del sito
+  # è già registrato quando parte la pubblicazione, evitando l'errore
+  # "No artifacts named github-pages were found for this workflow run".
+  build:
     runs-on: ubuntu-latest
     steps:
       - name: Scarica il repository
@@ -25,6 +25,21 @@ jobs:
         uses: actions/upload-pages-artifact@v3
         with:
           path: './site'
+  deploy:
+    needs: build
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url || steps.retry.outputs.page_url }}
+    runs-on: ubuntu-latest
+    steps:
       - name: Pubblica il sito
         id: deployment
+        continue-on-error: true
+        uses: actions/deploy-pages@v4
+      - name: Attendi un minuto se GitHub non ha risposto
+        if: steps.deployment.outcome == 'failure'
+        run: sleep 60
+      - name: Pubblica il sito (secondo tentativo)
+        id: retry
+        if: steps.deployment.outcome == 'failure'
         uses: actions/deploy-pages@v4

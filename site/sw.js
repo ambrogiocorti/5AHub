@@ -1,5 +1,5 @@
 /* 5AHub — applicazione installabile / supporto offline e push (ricezione di Web Push) */
-const CACHE_NAME='5ahub-shell-v13-lavagna-20261204';
+const CACHE_NAME='5ahub-shell-v14-nocache-20261204';
 const SCOPE=new URL(self.registration.scope);
 const SHELL=['./','./index.html','./assets/style.css','./assets/app.js','./assets/push.js','./config.js','./lavagna.html','./assets/lavagna.css','./assets/lavagna.js','./manifest.webmanifest','./assets/icon-192.png','./assets/icon-512.png','./assets/badge-96.png','./assets/favicon.svg'];
 self.addEventListener('install',event=>{
@@ -28,7 +28,8 @@ self.addEventListener('fetch',event=>{
  if(/\.(?:mp4|webm)$/i.test(url.pathname)||url.pathname.endsWith('/sfondi.json'))return;
  event.respondWith((async()=>{
   try {
-   const response=await fetch(request);
+   // no-cache: il browser ricontrolla sempre il server (risposta 304 se nulla è cambiato), così gli aggiornamenti arrivano subito.
+   const response=await fetch(request,{cache:'no-cache'});
    if(response.ok && (request.mode==='navigate'||/\.(?:js|css|svg|png|webmanifest)$/.test(url.pathname))) {
     const cache=await caches.open(CACHE_NAME);await cache.put(request,response.clone());
    }

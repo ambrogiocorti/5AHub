@@ -238,7 +238,7 @@ body.exam-mode .decor,body.video-full .decor{display:none}
 .garland.lights i{position:relative;top:12px;width:12px;height:18px;border-radius:50% 50% 45% 45%;background:var(--c);box-shadow:0 0 14px 3px var(--c);animation:twinkle 2.4s ease-in-out infinite}
 .garland.lights i:nth-child(odd){top:17px}
 .garland.lights i:before{content:'';position:absolute;top:-5px;left:3px;width:6px;height:6px;border-radius:2px;background:#5a6b5f}
-@keyframes twinkle{0%,100%{opacity:1;filter:brightness(1.15)}50%{opacity:.45;filter:brightness(.7)}}
+@keyframes twinkle{0%,100%{opacity:1}50%{opacity:.4}}   /* solo opacità: la gestisce la GPU senza ridisegnare */
 .garland.flags{height:40px}
 .garland.flags:before{content:'';position:absolute;left:0;right:0;top:4px;height:2px;background:rgba(255,255,255,.55)}
 .garland.flags i{position:relative;top:5px;width:30px;height:34px;background:var(--c);clip-path:polygon(0 0,100% 0,50% 100%);opacity:.92;transform-origin:top center;animation:flutter 3s ease-in-out infinite}
@@ -267,3 +267,12 @@ body[data-season=""] .topline{padding-top:clamp(12px,1.1vw,22px)}
 .cd.cdbar span{color:var(--soft);font-weight:700;font-size:.85em}
 .cd.cdbar span b{grid-row:auto;font:800 1.25em var(--head);color:#fff;letter-spacing:0}
 @keyframes grow{from{width:0}}
+
+/* Timer: il numero si tocca e si scrive con la tastiera */
+button.ring-time{background:none;border:0;padding:0 .1em;color:inherit;cursor:text;border-radius:18px}
+button.ring-time:hover{background:rgba(255,255,255,.04)}
+.ring-time .dim{opacity:.28}
+.t-input{position:absolute;left:50%;top:50%;width:1px;height:1px;opacity:0;border:0;padding:0;pointer-events:none}
+.timer.editing .ring-time{color:var(--aqua)}
+.timer.editing .ring-time:after{content:'';display:inline-block;width:.06em;height:.8em;margin-left:.04em;background:var(--aqua);vertical-align:-.05em;animation:blink 1s steps(2) infinite}
+.timer.editing .ring .prog{opacity:.25}

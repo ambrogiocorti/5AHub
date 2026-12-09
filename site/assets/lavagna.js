@@ -216,7 +216,7 @@ const P = {
   draw: '<rect x="3" y="3" width="18" height="18" rx="4"/><circle cx="8.5" cy="8.5" r="1.3" fill="currentColor"/><circle cx="15.5" cy="15.5" r="1.3" fill="currentColor"/><circle cx="15.5" cy="8.5" r="1.3" fill="currentColor"/><circle cx="8.5" cy="15.5" r="1.3" fill="currentColor"/><circle cx="12" cy="12" r="1.3" fill="currentColor"/>',
   timer: '<circle cx="12" cy="13" r="8"/><path d="M12 9v4l2.5 2.5M9 2h6M19 5l1.5 1.5"/>',
   groups: '<circle cx="8" cy="8" r="3"/><circle cx="17" cy="9" r="2.5"/><path d="M2 20c0-3.3 2.7-6 6-6s6 2.7 6 6M14 15.5c.9-.6 1.9-.9 3-.9 2.8 0 5 2.2 5 5"/>',
-  settings: '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.9l.1.1-1.9 1.9-.1-.1a1.7 1.7 0 0 0-1.9-.3l-1.1.5V21h-2.7v-2.1l-1.1-.5a1.7 1.7 0 0 0-1.9.3l-.1.1-1.9-1.9.1-.1A1.7 1.7 0 0 0 7.5 15L7 14H5v-4h2l.5-1a1.7 1.7 0 0 0-.3-1.9l-.1-.1L9 5.1l.1.1A1.7 1.7 0 0 0 11 5.5l1-.5V3h3v2l1 .5a1.7 1.7 0 0 0 1.9-.3l.1-.1L20 7l-.1.1A1.7 1.7 0 0 0 19.5 9l.5 1h2v4h-2l-.6 1Z"/>',
+  settings: '<path d="M18.98 9.87 L21.35 9.84 L21.35 14.16 L18.98 14.13 L18.45 15.43 L20.14 17.09 L17.09 20.14 L15.43 18.45 L14.13 18.98 L14.16 21.35 L9.84 21.35 L9.87 18.98 L8.57 18.45 L6.91 20.14 L3.86 17.09 L5.55 15.43 L5.02 14.13 L2.65 14.16 L2.65 9.84 L5.02 9.87 L5.55 8.57 L3.86 6.91 L6.91 3.86 L8.57 5.55 L9.87 5.02 L9.84 2.65 L14.16 2.65 L14.13 5.02 L15.43 5.55 L17.09 3.86 L20.14 6.91 L18.45 8.57Z"/><circle cx="12" cy="12" r="3"/>',
   full: '<path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/>',
   back: '<path d="M19 12H5m7-7-7 7 7 7"/>',
   sound: '<path d="M11 5 6 9H3v6h3l5 4V5Z"/><path d="M15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13"/>',
@@ -318,6 +318,7 @@ function shell() {
 function render() {
   if (cleanup) { try { cleanup(); } catch {} cleanup = null; }
   if (bgFull) { bgFull = false; document.body.classList.remove('video-full'); }
+  timerEditing = false;
   route = routeFromHash();
   root.innerHTML = shell();
   document.title = (VIEWS.find(v => v[0] === route)[2]) + ' · Lavagna 5AHub';
@@ -581,17 +582,23 @@ function doDraw() {
 /* ---------- 3. Timer (continua anche cambiando strumento) ---------- */
 const T = {total: S.timerLast || 600, left: S.timerLast || 600, running: false, endAt: 0, finished: false, iv: 0};
 function timerHTML() {
-  const presets = [1, 3, 5, 10, 15, 20, 30, 45, 60];
+  const presets = [30, 60, 120, 180, 300, 600, 900, 1200, 1800, 2700, 3600];
+  const label = sec => sec < 60 ? `${sec} s` : `${sec / 60} min`;
   return `<div class="timer" id="t-root">
     <div class="ring"><svg viewBox="0 0 200 200"><circle class="track" cx="100" cy="100" r="88"/><circle class="prog" id="t-prog" cx="100" cy="100" r="88" stroke-dasharray="552.92" stroke-dashoffset="0"/></svg>
-      <div class="ring-text"><div class="ring-time" id="t-time"></div><div class="ring-label" id="t-label"></div></div></div>
+      <div class="ring-text">
+        <button class="ring-time" id="t-time" data-act="t-edit" title="Tocca per scrivere il tempo" aria-label="Tempo del timer: tocca per scriverlo"></button>
+        <input id="t-input" class="t-input" type="text" inputmode="numeric" pattern="[0-9]*" autocomplete="off" aria-label="Scrivi il tempo: ore, minuti, secondi">
+        <div class="ring-label" id="t-label"></div></div></div>
     <div class="row" style="justify-content:center">
       <button class="btn" data-act="t-add" data-sec="-60">−1 min</button>
+      <button class="btn" data-act="t-add" data-sec="-10">−10 s</button>
       <button class="btn huge primary" data-act="t-toggle" id="t-btn"></button>
+      <button class="btn" data-act="t-add" data-sec="10">+10 s</button>
       <button class="btn" data-act="t-add" data-sec="60">+1 min</button>
       <button class="btn icon" data-act="t-reset" title="Azzera" aria-label="Azzera">${icon('reset')}</button>
     </div>
-    <div class="presets">${presets.map(m => `<button class="btn small ${T.total === m * 60 ? 'sel' : ''}" data-act="t-set" data-min="${m}">${m} min</button>`).join('')}</div>
+    <div class="presets">${presets.map(sec => `<button class="btn small ${T.total === sec ? 'sel' : ''}" data-act="t-set" data-sec="${sec}">${label(sec)}</button>`).join('')}</div>
   </div>`;
 }
 function timerLeft() { return T.running ? Math.max(0, (T.endAt - Date.now()) / 1000) : T.left; }
@@ -606,8 +613,9 @@ function timerPaint() {
   prog.style.strokeDashoffset = (552.92 * (1 - frac)).toFixed(2);
   prog.classList.toggle('warn', !T.finished && left <= Math.max(10, Math.min(60, T.total * .1)) && left > 0);
   prog.classList.toggle('end', T.finished);
-  q('#t-time').textContent = fmtDur(left);
-  q('#t-label').textContent = T.finished ? 'Tempo scaduto!' : T.running ? 'In corso' : left < T.total ? 'In pausa' : 'Pronto';
+  if (!timerEditing) q('#t-time').textContent = fmtDur(left);
+  if (timerEditing) return;
+  q('#t-label').textContent = T.finished ? 'Tempo scaduto!' : T.running ? 'In corso' : left < T.total ? 'In pausa' : 'Tocca il numero per scriverlo';
   q('#t-root').classList.toggle('finished', T.finished);
   q('#t-btn').innerHTML = T.running ? `${icon('pause', 34)} Pausa` : `${icon('play', 34)} ${left < T.total && left > 0 ? 'Riprendi' : 'Avvia'}`;
 }
@@ -625,6 +633,34 @@ function timerTick() {
     if (route !== 'timer') toast('⏰ Tempo scaduto!');
   }
   timerPaint();
+}
+// Scrittura con la tastiera: le cifre si riempiono da destra (es. 230 = 2:30, 13000 = 1:30:00).
+let timerEditing = false, timerDigits = '';
+function digitsToSec(d) { const p = d.padStart(6, '0'); return +p.slice(0, 2) * 3600 + +p.slice(2, 4) * 60 + +p.slice(4, 6); }
+function paintTimerDigits() {
+  const p = timerDigits.padStart(6, '0'), lead = 6 - timerDigits.length;
+  const parts = [p.slice(0, 2), p.slice(2, 4), p.slice(4, 6)];
+  let k = 0;
+  const html = parts.map(x => [...x].map(ch => `<span class="${k++ < lead ? 'dim' : ''}">${ch}</span>`).join('')).join('<span class="dim">:</span>');
+  const t = document.querySelector('#t-time'); if (t) t.innerHTML = html;
+  const l = document.querySelector('#t-label'); if (l) l.textContent = timerDigits ? `= ${fmtDur(digitsToSec(timerDigits))} · Invio per confermare` : 'Scrivi le cifre: ore, minuti, secondi';
+}
+function startTimerEdit() {
+  if (T.running) timerPause();
+  const inp = document.querySelector('#t-input'); if (!inp) return;
+  timerEditing = true; timerDigits = '';
+  document.querySelector('#t-root').classList.add('editing');
+  inp.value = ''; inp.focus(); paintTimerDigits();
+}
+function endTimerEdit(apply) {
+  if (!timerEditing) return;
+  timerEditing = false;
+  document.querySelector('#t-root')?.classList.remove('editing');
+  const sec = digitsToSec(timerDigits);
+  // Niente rerender: così un tocco su «Avvia» subito dopo parte già con il tempo scritto.
+  if (apply && sec > 0) { timerSet(Math.min(sec, 24 * 3600 - 1)); document.querySelectorAll('[data-act=t-set]').forEach(b => b.classList.toggle('sel', +b.dataset.sec === T.total)); }
+  timerPaint();
+  document.querySelector('#t-input')?.blur();
 }
 function timerSet(sec) { clearInterval(T.iv); Object.assign(T, {total: sec, left: sec, running: false, finished: false}); S.timerLast = sec; save(); }
 
@@ -829,11 +865,12 @@ root.addEventListener('click', e => {
     case 'toggle-absent': { const n = el.dataset.name; const ab = absentToday(); const i = ab.indexOf(n); if (i >= 0) ab.splice(i, 1); else ab.push(n); save(); rerenderView(); break; }
     case 't-toggle': T.running ? timerPause() : timerStart(); break;
     case 't-reset': timerSet(T.total); timerPaint(); break;
-    case 't-set': timerSet(+el.dataset.min * 60); rerenderView(); break;
+    case 't-set': timerSet(+el.dataset.sec); rerenderView(); break;
+    case 't-edit': if (timerEditing) document.querySelector('#t-input')?.focus(); else startTimerEdit(); break;
     case 't-add': {
       const d = +el.dataset.sec;
       if (T.running) { T.endAt = Math.max(Date.now() + 1000, T.endAt + d * 1000); T.total = Math.max(T.total + d, Math.ceil(timerLeft())); }
-      else { const v = Math.max(60, Math.min(5 * 3600, Math.round(T.left) + d)); T.left = v; T.total = Math.max(v, d > 0 ? T.total + d : v); T.finished = false; if (T.left === T.total) { S.timerLast = v; save(); } }
+      else { const v = Math.max(5, Math.min(24 * 3600 - 1, Math.round(T.left) + d)); T.left = v; T.total = Math.max(v, d > 0 ? T.total + d : v); T.finished = false; if (T.left === T.total) { S.timerLast = v; save(); } }
       timerPaint(); break;
     }
     case 'g-mode': S.groupMode = el.dataset.mode; S.groupN = S.groupMode === 'groups' ? 4 : 3; save(); rerenderView(); break;
@@ -888,7 +925,8 @@ function confirmSoft(el, text) {
   setTimeout(() => { if (el.isConnected) { el.innerHTML = prev; delete el.dataset.armed; } }, 3000);
   return false;
 }
-root.addEventListener('input', e => { if (e.target.id === 'x-subject' && examDraft) examDraft.subject = e.target.value; });
+root.addEventListener('input', e => {
+  if (e.target.id === 't-input') { timerDigits = e.target.value.replace(/\D/g, '').replace(/^0+/, '').slice(-6); e.target.value = timerDigits; paintTimerDigits(); return; } if (e.target.id === 'x-subject' && examDraft) examDraft.subject = e.target.value; });
 root.addEventListener('change', e => {
   const t = e.target;
   if (t.id === 's-import') {
@@ -906,6 +944,11 @@ root.addEventListener('change', e => {
   if (t.dataset.ttDay) { const d = t.dataset.ttDay; S.timetable[d] ||= {}; S.timetable[d][t.dataset.ttBell] = t.value.trim().slice(0, 40); save(); return; }
 });
 window.addEventListener('keydown', e => {
+  if (e.target.id === 't-input') {
+    if (e.key === 'Enter') { e.preventDefault(); endTimerEdit(true); }
+    else if (e.key === 'Escape') { e.preventDefault(); endTimerEdit(false); }
+    return;
+  }
   if (e.key === 'Escape' && bgFull) setVideoFull(false);
   if (/^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName)) return;
   if (e.code === 'Space' || e.key === 'Enter') {
@@ -969,6 +1012,12 @@ function decorFrame(t) {
   if (t - decor.last < 33) return;                                       // ~30 fps, leggero per la lavagna
   decor.last = t;
   const {ctx, w, h} = decor, conf = DECOR[decor.theme];
+  // Sullo Schermo con il video di sfondo niente particelle: il video ha già la sua neve e la lavagna resta fluida.
+  if (route === 'dash' && !document.body.classList.contains('exam-mode') && document.querySelector('.bg-video')) {
+    if (!decor.idle) { ctx.clearRect(0, 0, w, h); decor.idle = true; }
+    return;
+  }
+  decor.idle = false;
   ctx.clearRect(0, 0, w, h);
   for (const p of decor.parts) {
     p.sway += .02; p.a += p.va; p.y += p.vy; p.x += Math.sin(p.sway) * (conf.kind === 'confetti' ? .9 : .45);
@@ -984,7 +1033,7 @@ function decorFrame(t) {
 }
 function decorResize() {
   if (!decor.canvas) return;
-  const dpr = Math.min(2, devicePixelRatio || 1);
+  const dpr = 1;   // particelle piccole: a risoluzione piena basta; sulle lavagne 4K evita una tela enorme
   decor.w = innerWidth; decor.h = innerHeight;
   decor.canvas.width = decor.w * dpr; decor.canvas.height = decor.h * dpr;
   decor.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -1005,9 +1054,7 @@ function applyDecor() {
   decor.canvas = box.querySelector('canvas'); decor.ctx = decor.canvas.getContext('2d');
   decorResize();
   const n = Math.round(Math.min(90, Math.max(30, decor.w * decor.h / 26000)) * ({confetti: .8, bubbles: .45}[DECOR[t].kind] || 1));
-  // Sopra il video di sfondo meno particelle: la lavagna deve già decodificare il video.
-  const withVideo = !!currentBackground();
-  decor.parts = Array.from({length: reduce ? 0 : Math.round(n * (withVideo ? .5 : 1))}, () => makePart(t, true));
+  decor.parts = Array.from({length: reduce ? 0 : n}, () => makePart(t, true));
   if (!reduce) decor.raf = requestAnimationFrame(decorFrame);
 }
 window.addEventListener('resize', () => { decorResize(); if (decor.theme) { const g = document.querySelector('#decor .garland'); if (g) g.outerHTML = garlandHTML(decor.theme); } });
@@ -1037,6 +1084,7 @@ pullSync();
 applyDecor();
 setInterval(applyDecor, 10 * 60 * 1000);   // cambia tema da solo quando arriva la festività
 setInterval(() => { if (document.visibilityState === 'visible') pullSync(); }, 30000);
+document.addEventListener('focusout', e => { if (e.target.id === 't-input' && timerEditing) endTimerEdit(true); });
 document.addEventListener('focusout', () => setTimeout(() => { if (refreshPending) refreshAfterSync(); }, 50));
 setInterval(() => { loadRemote(); loadBackgrounds(); loadUpcoming(); }, 5 * 60 * 1000);
 })();

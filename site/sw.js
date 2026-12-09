@@ -1,5 +1,5 @@
 /* 5AHub — applicazione installabile / supporto offline e push (ricezione di Web Push) */
-const CACHE_NAME='5ahub-shell-v22-proietta-20261209';
+const CACHE_NAME='5ahub-shell-v23-relay-20261209';
 const SCOPE=new URL(self.registration.scope);
 const SHELL=['./','./index.html','./assets/style.css','./assets/app.js','./assets/push.js','./config.js','./lavagna.html','./assets/lavagna.css','./assets/lavagna.js','./assets/disegna.js','./assets/libri.js','./manifest.webmanifest','./assets/icon-192.png','./assets/icon-512.png','./assets/badge-96.png','./assets/favicon.svg'];
 self.addEventListener('install',event=>{

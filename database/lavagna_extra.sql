@@ -1,4 +1,4 @@
--- 5AHub Lavagna — registro errori e appunti in PDF.
+-- 5AHub Lavagna — registro errori, appunti in PDF e proiezione senza cavi.
 -- Incolla tutto in Supabase → SQL Editor → Run. Si può eseguire più volte senza danni.
 -- Richiede lavagna_sync.sql (codice lavagna) già installato.
 
@@ -42,6 +42,35 @@ end $$;
 revoke all on function public.hub_board_log(jsonb) from public;
 grant execute on function public.hub_board_log(jsonb) to anon, authenticated;
 
+-- Lettura dalle Impostazioni della lavagna (serve il codice lavagna).
+create or replace function public.hub_board_errors_list(p_pin text, p_limit int default 60) returns jsonb
+language plpgsql security definer set search_path = '' as $$
+declare err text;
+begin
+  err := private.hub_board_pin_error(p_pin);
+  if err is not null then return jsonb_build_object('ok', false, 'error', err); end if;
+  return jsonb_build_object('ok', true,
+    'total', (select count(*) from private.hub_board_errors),
+    'items', coalesce((select jsonb_agg(to_jsonb(e) order by e.at desc) from (
+      select id, at, device, app, view, kind, message, detail from private.hub_board_errors
+      order by at desc limit least(greatest(coalesce(p_limit, 60), 1), 200)) e), '[]'::jsonb));
+end $$;
+
+create or replace function public.hub_board_errors_clear(p_pin text) returns jsonb
+language plpgsql security definer set search_path = '' as $$
+declare err text; n int;
+begin
+  err := private.hub_board_pin_error(p_pin);
+  if err is not null then return jsonb_build_object('ok', false, 'error', err); end if;
+  delete from private.hub_board_errors where true;
+  get diagnostics n = row_count;
+  return jsonb_build_object('ok', true, 'deleted', n);
+end $$;
+revoke all on function public.hub_board_errors_list(text, int) from public;
+revoke all on function public.hub_board_errors_clear(text) from public;
+grant execute on function public.hub_board_errors_list(text, int) to anon, authenticated;
+grant execute on function public.hub_board_errors_clear(text) to anon, authenticated;
+
 -- 2) APPUNTI IN PDF ----------------------------------------------------------
 -- Cartella pubblica «appunti»: chi ha il link (QR sulla lavagna) scarica il PDF.
 -- Caricare è possibile solo dalla funzione «lavagna-appunti», che controlla il codice lavagna.
@@ -59,6 +88,22 @@ begin
 end $$;
 revoke all on function public.hub_board_pin_ok(text) from public, anon, authenticated;
 grant execute on function public.hub_board_pin_ok(text) to service_role;
+
+-- 3) PROIEZIONE SENZA CAVI (relay TURN di Cloudflare) -------------------------
+-- La funzione lavagna-appunti rilascia credenziali temporanee per il relay solo se
+-- non se ne sono già date 150 nell'ultima ora (protezione dall'abuso del traffico gratuito).
+create table if not exists private.hub_ice_issued (at timestamptz not null default now());
+revoke all on private.hub_ice_issued from public, anon, authenticated;
+create or replace function public.hub_ice_issue() returns boolean
+language plpgsql security definer set search_path = '' as $$
+begin
+  if (select count(*) from private.hub_ice_issued where at > now() - interval '1 hour') >= 150 then return false; end if;
+  insert into private.hub_ice_issued default values;
+  delete from private.hub_ice_issued where at < now() - interval '1 day';
+  return true;
+end $$;
+revoke all on function public.hub_ice_issue() from public, anon, authenticated;
+grant execute on function public.hub_ice_issue() to service_role;
 
 -- Ultimi errori:
 -- select at, device, app, view, kind, message from private.hub_board_errors order by at desc limit 50;

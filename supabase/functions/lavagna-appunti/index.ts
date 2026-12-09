@@ -1,5 +1,8 @@
-/** 5AHub Lavagna: riceve gli appunti in PDF dalla lavagna e li mette nella cartella pubblica «appunti».
- * POST {pin, pdf (base64), pages} → {ok, url}. Il codice lavagna è controllato nel database
+/** 5AHub Lavagna: appunti in PDF e server per la proiezione senza cavi.
+ * POST {pin, pdf (base64)} → {ok, url}: mette il PDF nella cartella pubblica «appunti».
+ * GET ?ice=1 → {iceServers}: STUN + relay TURN di Cloudflare (credenziali di 6 ore), così
+ *   la proiezione funziona anche se PC/telefono e lavagna sono su reti diverse (anche dati mobili).
+ *   Serve: secret CF_TURN_KEY_ID e CF_TURN_API_TOKEN. Senza, restituisce solo STUN. Il codice lavagna è controllato nel database
  * (stesso codice della sincronizzazione, con blocco dopo troppi tentativi).
  * Gli appunti più vecchi di 120 giorni vengono eliminati. Deploy con verifica JWT spenta.
  */
@@ -9,7 +12,7 @@ const BUCKET = 'appunti';
 const MAX = 25 * 1024 * 1024;
 const cors = {
   'Access-Control-Allow-Origin': '*',
-  'Access-Control-Allow-Methods': 'POST, OPTIONS',
+  'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
   'Access-Control-Allow-Headers': 'content-type, apikey, authorization, x-client-info',
 };
 const json = (body: unknown, status = 200) =>
@@ -21,6 +24,26 @@ function romeStamp(d = new Date()) {
     timeZone: 'Europe/Rome', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false,
   }).formatToParts(d).map(x => [x.type, x.value]));
   return `${p.year}-${p.month}-${p.day}_${p.hour}${p.minute}`;
+}
+
+const STUN = [{urls: ['stun:stun.cloudflare.com:3478', 'stun:stun.l.google.com:19302']}];
+async function iceServers() {
+  const id = Deno.env.get('CF_TURN_KEY_ID'), token = Deno.env.get('CF_TURN_API_TOKEN');
+  if (!id || !token) return {iceServers: STUN, relay: false};
+  const ok = await fetch(`${URL_BASE}/rest/v1/rpc/hub_ice_issue`, {method: 'POST', headers: {...auth, 'Content-Type': 'application/json'}, body: '{}'})
+    .then(r => r.ok ? r.json() : false).catch(() => false);
+  if (ok !== true) return {iceServers: STUN, relay: false, error: 'limite'};
+  const r = await fetch(`https://rtc.live.cloudflare.com/v1/turn/keys/${id}/credentials/generate-ice-servers`, {
+    method: 'POST', headers: {Authorization: `Bearer ${token}`, 'Content-Type': 'application/json'},
+    body: JSON.stringify({ttl: 6 * 3600, customIdentifier: 'lavagna5a'}),
+  });
+  if (!r.ok) return {iceServers: STUN, relay: false, error: `cloudflare ${r.status}`};
+  const j = await r.json();
+  // La porta 53 è bloccata dai browser: si tolgono quegli indirizzi.
+  const list = (j.iceServers ? (Array.isArray(j.iceServers) ? j.iceServers : [j.iceServers]) : []).map((s: {urls: string | string[]}) => ({
+    ...s, urls: (Array.isArray(s.urls) ? s.urls : [s.urls]).filter(u => !/:53(\?|$)/.test(u)),
+  })).filter((s: {urls: string[]}) => s.urls.length);
+  return {iceServers: [...STUN, ...list], relay: true};
 }
 
 async function cleanup() {
@@ -41,6 +64,7 @@ async function cleanup() {
 
 Deno.serve(async req => {
   if (req.method === 'OPTIONS') return new Response('ok', {headers: cors});
+  if (req.method === 'GET' && new URL(req.url).searchParams.has('ice')) return json(await iceServers());
   if (req.method !== 'POST') return json({ok: false, error: 'Metodo non permesso'}, 405);
   let body: {pin?: string; pdf?: string};
   try { body = await req.json(); } catch { return json({ok: false, error: 'Richiesta non valida'}, 400); }

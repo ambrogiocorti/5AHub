@@ -887,6 +887,9 @@ function settingsHTML() {
       <p class="hint">${(() => { const w = nextWake(new Date()); return w ? `Prossima accensione: ${esc(w.toLocaleString('it-IT', {weekday: 'long', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit'}))}.` : ''; })()} Non si oscura mai durante il timer, una verifica o una proiezione.${BRIDGE && !BRIDGE.setRest ? ' Con l\'app 1.6 lo schermo si spegne davvero e si riaccende da solo.' : ''}</p></div>
     ${BRIDGE ? `<div class="panel"><h2>App Lavagna 5A</h2><p class="muted">Versione installata: ${esc(autostartInfo().version || '1.4')}${appUpdate ? ` · disponibile la ${esc(appUpdate.versionName)}` : ' · è la più recente'}.</p>
       ${appUpdate ? `<div class="row" style="margin-top:1em"><button class="btn small primary" data-act="app-update">Aggiorna ora</button></div><p class="hint">${BRIDGE.installUpdate ? 'Android chiede conferma: tocca «Aggiorna». La prima volta potrebbe chiedere di consentire «Installa app sconosciute» per Lavagna 5A.' : 'Si apre il download: al termine tocca il file e conferma «Aggiorna». Dalla 1.6 basterà un tocco.'}</p>` : ''}</div>` : ''}
+    <div class="panel"><h2>Registro errori</h2><p class="muted">Errori, blocchi e crash inviati da questa e dalle altre lavagne (e da 5ahub.it/lavagna). Serve il codice lavagna della sincronizzazione.</p>
+      <div class="row" style="margin-top:1em"><button class="btn small" data-act="errlog-load">Aggiorna</button><button class="btn small ghost" data-act="errlog-clear">Svuota registro</button></div>
+      <div id="errlog" class="errlog"><p class="hint">Caricamento…</p></div></div>
     <div class="panel"><h2>Fluidità</h2><p class="muted">Se la lavagna rallenta, alleggerisci gli effetti. Vale solo per questo dispositivo.</p>
       <div class="row" style="margin-top:1em">${PERF_OPTS.map(([k, t]) => `<button class="btn small ${perfPref() === k ? 'sel' : ''}" data-act="perf-set" data-perf="${k}">${esc(t)}</button>`).join('')}</div>
       <p class="hint">Automatico: misura la fluidità e, se scende, spegne da solo neve e luci animate. Minima: niente addobbi e immagine fissa al posto del video.${perf.fps ? ` Ultima misura: ${perf.fps} fotogrammi al secondo${perfLevel() !== 'full' ? ' · effetti alleggeriti' : ''}.` : ''}</p></div>
@@ -930,6 +933,7 @@ const MOUNT = {
     return () => document.body.classList.remove('exam-mode');
   },
   impostazioni() {
+    loadErrLog();
     // Salva l'elenco solo se è stato modificato a mano (non quando la pagina si aggiorna per la sincronizzazione).
     studentsEdited = false;
     const box = document.querySelector('#s-students');
@@ -977,6 +981,8 @@ root.addEventListener('click', e => {
     case 'pj-stop': projStop(true); break;
     case 'pj-audio': { const v = document.querySelector('#pj-video'); if (v) { v.muted = !v.muted; el.innerHTML = icon(v.muted ? 'muted' : 'sound', 22); } } break;
     case 'pj-full': document.body.classList.toggle('pj-full'); break;
+    case 'errlog-load': loadErrLog(); break;
+    case 'errlog-clear': if (confirmSoft(el, 'Tocca di nuovo per svuotare')) clearErrLog(); break;
     case 'perf-set': try { localStorage.setItem(PERF_KEY, el.dataset.perf); } catch {} perf.auto = 'full'; applyPerf(); rerenderView(); break;
     case 'bg-set': S.bg = el.dataset.bg; save(); rerenderView(); toast('Sfondo aggiornato: apri «Schermo» per vederlo'); break;
     case 'undo-draw': { const n = S.drawn.pop(); if (n) { const h = S.history.findIndex(x => x.name === n); if (h >= 0) S.history.splice(h, 1); lastPick = ''; save(); toast(`${n} rimesso nel mazzo`); rerenderView(); } break; }
@@ -1221,6 +1227,31 @@ setInterval(() => {
 function takeAppCrashes() { if (!BRIDGE?.takeCrashes) return; try { JSON.parse(BRIDGE.takeCrashes()).forEach(c => reportError('app', c.message, new Date(c.at).toISOString())); } catch {} }
 setTimeout(takeAppCrashes, 5000);
 
+const KIND_LABEL = {errore: 'Errore', promessa: 'Errore', blocco: 'Blocco', app: 'App Android', disegna: 'Disegna', appunti: 'Appunti', proietta: 'Proietta'};
+async function loadErrLog() {
+  const box = document.querySelector('#errlog'); if (!box) return;
+  if (!sync.pin) { box.innerHTML = '<p class="hint">Imposta il codice lavagna in «Sincronizzazione» per vedere il registro.</p>'; return; }
+  box.innerHTML = '<p class="hint">Caricamento…</p>';
+  try {
+    const r = await rpc('hub_board_errors_list', {p_pin: sync.pin, p_limit: 60});
+    if (!r.ok) throw Error(r.error || 'Errore');
+    const b = document.querySelector('#errlog'); if (!b) return;
+    if (!r.items.length) { b.innerHTML = '<p class="sync-status">Nessun errore registrato. Tutto bene!</p>'; return; }
+    b.innerHTML = `<p class="hint">${r.total} ${r.total === 1 ? 'voce' : 'voci'}${r.total > r.items.length ? `, ecco le ultime ${r.items.length}` : ''} (si cancellano da sole dopo 60 giorni).</p>` + r.items.map(e => {
+      const d = new Date(e.at);
+      return `<details class="err-row"><summary><span class="err-when">${esc(d.toLocaleString('it-IT', {day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit'}))}</span><span class="err-kind k-${esc(e.kind || '')}">${esc(KIND_LABEL[e.kind] || e.kind || '?')}</span><span class="err-msg">${esc(e.message || '')}</span></summary>
+        <div class="err-detail"><div>${esc(e.device || '')} · ${esc(e.app || '')}${e.view ? ` · scheda «${esc(e.view)}»` : ''}</div>${e.detail ? `<pre>${esc(e.detail)}</pre>` : ''}</div></details>`;
+    }).join('');
+  } catch (e) {
+    const b = document.querySelector('#errlog');
+    if (b) b.innerHTML = `<p class="sync-status err">${esc(/installate|404/.test(e.message) ? 'Registro non ancora installato: esegui database/lavagna_extra.sql in Supabase.' : e.message)}</p>`;
+  }
+}
+async function clearErrLog() {
+  try { const r = await rpc('hub_board_errors_clear', {p_pin: sync.pin}); if (!r.ok) throw Error(r.error); toast(`Registro svuotato (${r.deleted})`); } catch (e) { toast(esc(e.message)); }
+  loadErrLog();
+}
+
 /* ---------- Aggiornamento dell'app Android ---------- */
 let appUpdate = null;
 async function checkAppUpdate() {
@@ -1306,14 +1337,26 @@ window.lavagnaWake = () => { restForce = false; if (!shouldRest(new Date())) set
 // Segnalazione con Supabase Realtime (canale «proietta-CODICE»); il video va diretto
 // dal dispositivo alla lavagna. La lavagna mostra un codice e accetta ogni richiesta.
 const proj = {code: '', ch: null, pc: null, peer: null, pending: null, el: null};
-const PJ_ICE = [{urls: ['stun:stun.l.google.com:19302', 'stun:stun1.l.google.com:19302']}];
+const PJ_ICE = [{urls: ['stun:stun.cloudflare.com:3478', 'stun:stun.l.google.com:19302']}];
+// Server STUN + relay TURN (dalla funzione lavagna-appunti): con il relay la proiezione funziona
+// anche se il dispositivo è su un'altra rete o con i dati mobili.
+const pjIce = {list: null, at: 0, relay: false};
+async function projIce() {
+  if (pjIce.list && Date.now() - pjIce.at < 4 * 3600e3) return pjIce.list;
+  try {
+    const r = await fetch(config.supabaseUrl.replace(/\/$/, '') + '/functions/v1/lavagna-appunti?ice=1', {headers: {apikey: config.supabasePublishableKey}, cache: 'no-store'});
+    const j = await r.json();
+    if (Array.isArray(j.iceServers) && j.iceServers.length) Object.assign(pjIce, {list: j.iceServers, at: Date.now(), relay: !!j.relay});
+  } catch {}
+  return pjIce.list || PJ_ICE;
+}
 function projHTML() {
   return `<div class="pj" id="pj"><div class="pj-wait" id="pj-wait">
     <div class="pj-qr" id="pj-qr"></div>
     <div class="pj-info"><div class="eyebrow">Dal PC o dal telefono apri</div><div class="pj-url">5ahub.it/proietta</div>
       <div class="eyebrow" style="margin-top:1.2em">e inserisci il codice</div><div class="pj-code" id="pj-code">······</div>
       <p class="muted" id="pj-status">Collegamento…</p>
-      <p class="hint">PC: condividi lo schermo, una finestra o una scheda (anche con l'audio). Telefono: mostra la fotocamera, ad esempio per proiettare un quaderno. Funziona meglio se il dispositivo è sulla stessa rete Wi-Fi della lavagna. Con il cavo HDMI, invece, scegli l'ingresso HDMI dal menu della lavagna.</p></div></div>
+      <p class="hint">PC: condividi lo schermo, una finestra o una scheda (anche con l'audio). Telefono: mostra la fotocamera, ad esempio per proiettare un quaderno. Funziona con qualsiasi rete, anche con i dati del telefono. Con il cavo HDMI, invece, scegli l'ingresso HDMI dal menu della lavagna.</p></div></div>
     <div class="pj-ask" id="pj-ask" hidden></div>
     <div class="pj-live" id="pj-live" hidden><video id="pj-video" autoplay playsinline muted></video>
       <div class="pj-ctrl"><button class="btn icon" data-act="pj-audio" title="Audio">${icon('muted', 22)}</button><button class="btn icon" data-act="pj-full" title="Schermo intero">${icon('full', 22)}</button><button class="btn small" data-act="pj-stop">Interrompi</button></div></div></div>`;
@@ -1323,6 +1366,7 @@ function projSend(m) { try { proj.ch?.send({type: 'broadcast', event: 'sig', pay
 function projMount() {
   if (!db) { projStatus('Serve la connessione al database (config.js).', true); return null; }
   proj.code = String(100000 + randInt(900000));
+  projIce();
   document.querySelector('#pj-code').textContent = proj.code.replace(/(\d{3})(\d{3})/, '$1 $2');
   const link = new URL('proietta.html?c=' + proj.code, location.href).href;
   qrSVG(link).then(svg => { const q = document.querySelector('#pj-qr'); if (q) q.innerHTML = svg; }).catch(() => {});
@@ -1353,11 +1397,14 @@ async function projSignal(m) {
   } else if (m.t === 'ice' && proj.pc && m.c) { try { await proj.pc.addIceCandidate(m.c); } catch {} }
   else if (m.t === 'bye') projStop(false);
 }
-function projAccept() {
+async function projAccept() {
   const m = proj.pending; if (!m) return;
   proj.pending = null; proj.peer = m.from;
   document.querySelector('#pj-ask').hidden = true;
-  const pc = proj.pc = new RTCPeerConnection({iceServers: PJ_ICE});
+  projStatus('Collegamento in corso…');
+  const ice = await projIce();
+  if (proj.peer !== m.from) return;
+  const pc = proj.pc = new RTCPeerConnection({iceServers: ice});
   pc.onicecandidate = e => { if (e.candidate) projSend({t: 'ice', to: proj.peer, c: e.candidate.toJSON()}); };
   pc.ontrack = e => {
     const v = document.querySelector('#pj-video'); if (!v) return;
@@ -1369,7 +1416,7 @@ function projAccept() {
   pc.onconnectionstatechange = () => {
     const st = pc.connectionState;
     if (st === 'connected') { clearTimeout(lost); projStatus('Proiezione in corso'); }
-    else if (st === 'failed') { reportError('proietta', 'Connessione WebRTC non riuscita', m.kind || ''); projStop(true); projStatus('Connessione non riuscita: il dispositivo deve essere sulla stessa rete Wi-Fi della lavagna.', true); }
+    else if (st === 'failed') { reportError('proietta', 'Connessione WebRTC non riuscita', m.kind || ''); projStop(true); projStatus(pjIce.relay ? 'Connessione non riuscita: riprova; se capita spesso, la rete blocca anche il relay.' : 'Connessione non riuscita: il relay per reti diverse non è ancora configurato (vedi README).', true); }
     else if (st === 'disconnected') { lost = setTimeout(() => { if (pc.connectionState !== 'connected') projStop(true); }, 6000); }
   };
   projSend({t: 'accept', to: proj.peer});

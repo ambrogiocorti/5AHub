@@ -25,3 +25,15 @@ jobs:
         env:
           SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
         run: supabase functions deploy lavagna-appunti --project-ref jpnisxmmhmrfyhicwtbh --no-verify-jwt
+      - name: Configura il relay TURN di Cloudflare (facoltativo)
+        env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+          CF_TURN_KEY_ID: ${{ secrets.CF_TURN_KEY_ID }}
+          CF_TURN_API_TOKEN: ${{ secrets.CF_TURN_API_TOKEN }}
+        shell: bash
+        run: |
+          if [[ -z "$CF_TURN_KEY_ID" || -z "$CF_TURN_API_TOKEN" ]]; then
+            echo "::warning title=Relay non configurato::Aggiungi CF_TURN_KEY_ID e CF_TURN_API_TOKEN nei Repository Secrets per proiettare anche da reti diverse."
+            exit 0
+          fi
+          supabase secrets set --project-ref jpnisxmmhmrfyhicwtbh CF_TURN_KEY_ID="$CF_TURN_KEY_ID" CF_TURN_API_TOKEN="$CF_TURN_API_TOKEN"

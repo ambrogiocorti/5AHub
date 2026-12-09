@@ -4,7 +4,18 @@
 'use strict';
 const config = window.HUB_CONFIG || {};
 const $ = s => document.querySelector(s);
-const ICE = [{urls: ['stun:stun.l.google.com:19302', 'stun:stun1.l.google.com:19302']}];
+const ICE = [{urls: ['stun:stun.cloudflare.com:3478', 'stun:stun.l.google.com:19302']}];
+let iceList = null, relay = false;
+// STUN + relay TURN dalla funzione della lavagna: funziona anche da un'altra rete o con i dati mobili.
+async function getIce() {
+  if (iceList) return iceList;
+  try {
+    const r = await fetch(config.supabaseUrl.replace(/\/$/, '') + '/functions/v1/lavagna-appunti?ice=1', {headers: {apikey: config.supabasePublishableKey}, cache: 'no-store'});
+    const j = await r.json();
+    if (Array.isArray(j.iceServers) && j.iceServers.length) { iceList = j.iceServers; relay = !!j.relay; }
+  } catch {}
+  return iceList || ICE;
+}
 const me = 'd' + Math.random().toString(36).slice(2, 10);
 const st = {db: null, ch: null, pc: null, stream: null, kind: '', helloTimer: 0, facing: 'environment', accepted: false};
 
@@ -39,6 +50,7 @@ async function start(kind) {
   try { st.stream = await getStream(kind); }
   catch (e) { status(e.name === 'NotAllowedError' ? 'Permesso negato: consenti la condivisione e riprova.' : 'Impossibile avviare: ' + e.message, true); return; }
   st.kind = kind;
+  getIce();
   $('#preview').srcObject = st.stream; document.body.classList.add('live');
   $('#live-ctrl').hidden = false; $('#flip').hidden = kind !== 'camera';
   st.stream.getVideoTracks()[0].addEventListener('ended', () => stop(true));     // «Interrompi condivisione» del browser
@@ -60,9 +72,9 @@ async function onSignal(m) {
   if (m.from !== 'board' || m.to !== me) return;
   if (m.t === 'busy') { clearTimeout(st.helloTimer); status('La lavagna sta già mostrando un altro dispositivo.', true); return; }
   if (m.t === 'reject') { clearTimeout(st.helloTimer); status('La lavagna ha rifiutato la richiesta.', true); await stop(false); return; }
-  if (m.t === 'accept' && !st.pc) {
+  if (m.t === 'accept' && !st.pc && !st.accepted) {
     st.accepted = true; clearTimeout(st.helloTimer);
-    const pc = st.pc = new RTCPeerConnection({iceServers: ICE});
+    const pc = st.pc = new RTCPeerConnection({iceServers: await getIce()});
     st.stream.getTracks().forEach(t => pc.addTrack(t, st.stream));
     pc.getSenders().forEach(s => {
       if (s.track?.kind !== 'video') return;
@@ -75,7 +87,7 @@ async function onSignal(m) {
     pc.onconnectionstatechange = () => {
       const s = pc.connectionState;
       if (s === 'connected') status('Sei sulla lavagna ✓');
-      else if (s === 'failed') { status('Connessione non riuscita: collega questo dispositivo alla stessa rete Wi-Fi della lavagna.', true); stop(true); }
+      else if (s === 'failed') { status(relay ? 'Connessione non riuscita: riprova tra poco.' : 'Connessione non riuscita: prova a collegarti alla stessa rete Wi-Fi della lavagna.', true); stop(true); }
     };
     const offer = await pc.createOffer();
     await pc.setLocalDescription(offer);

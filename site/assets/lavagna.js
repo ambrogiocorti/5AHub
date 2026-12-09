@@ -184,6 +184,7 @@ function refreshAfterSync() {
     const count = document.querySelector('#d-count'); if (count) count.innerHTML = countdownsHTML();
     const tests = document.querySelector('#d-tests'); if (tests) tests.innerHTML = testsHTML();
     fitAgenda();
+    refreshDashboardBackground();
   } else rerenderView();
 }
 function autostartInfo() { try { return JSON.parse(BRIDGE.autostartInfo()); } catch { return {enabled: false, allowed: false}; } }
@@ -283,7 +284,8 @@ async function loadBackgrounds() {
       .map(b => ({file: b.file, poster: validImg(b.poster) ? b.poster : '', titolo: String(b.titolo || b.file).slice(0, 60), dal: b.dal || '', al: b.al || ''}));
   } catch { backgrounds = []; }
   const now = currentBackground()?.file || null;
-  if (now !== shownBg && (route === 'dash' || route === 'impostazioni')) render();
+  if (now !== shownBg && route === 'dash') refreshDashboardBackground();
+  else if (now !== shownBg && route === 'impostazioni') render();
 }
 function bgVideo(bg) {
   // Non precaricare l'intero video: lascia banda e memoria al calendario e all'interfaccia.
@@ -298,6 +300,22 @@ function videoControls() {
     <button class="vbtn" data-act="bg-full" aria-label="${bgFull ? 'Esci da schermo intero' : 'Video a schermo intero'}" title="${bgFull ? 'Esci da schermo intero' : 'Video a schermo intero'}">${icon(bgFull ? 'shrink' : 'full')}</button></div>`;
 }
 function paintVideoControls() { const c = document.querySelector('.vid-ctrl'); if (c) c.outerHTML = videoControls(); }
+function refreshDashboardBackground() {
+  const stage = document.querySelector('.stage');
+  if (!stage || route !== 'dash') return;
+  const bg = currentBackground();
+  const next = bg?.file || null;
+  if (next === shownBg) return;
+  shownBg = next;
+  stage.classList.toggle('with-bg', !!bg);
+  stage.querySelectorAll('.bg-video, .bg-shade').forEach(el => el.remove());
+  if (bg) stage.insertAdjacentHTML('afterbegin', bgVideo(bg));
+  const clock = stage.querySelector('.clock-card');
+  const controls = clock?.querySelector('.vid-ctrl');
+  if (bg && clock && !controls) clock.insertAdjacentHTML('beforeend', videoControls());
+  else if (!bg && controls) controls.remove();
+  resumeDecor();
+}
 function setVideoFull(on) {
   bgFull = on;
   document.body.classList.toggle('video-full', on);

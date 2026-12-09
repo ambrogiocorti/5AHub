@@ -21,6 +21,7 @@ Vista a schermo intero per la lavagna interattiva (Android o qualsiasi browser):
 - **Schermo:** orologio, conti alla rovescia (vacanze, 100 giorni, gita, fine scuola, maturità), ora in corso con conto alla rovescia alla campanella, orario di oggi, verifiche e interrogazioni dei prossimi 3 giorni di scuola (da Notion) e prossimi impegni (Google Calendar in modalità agenda). Tiene lo schermo acceso.
 - **Ebook:** i libri di testo divisi per materia, ognuno col link alla piattaforma dell'editore (anche nella sezione Ebook del sito). I dati sono in `site/assets/libri.js`.
 - **Verifica:** modalità a schermo intero con materia, ora di consegna e tempo rimasto; propone la materia della verifica di oggi e la fine dell'ora in corso.
+- **Disegna:** lavagna per scrivere a bassa latenza (tela `desynchronized`, eventi coalesced, tratti disegnati mentre il dito si muove): penna con pressione, evidenziatore, gomma (anche col palmo o il tasto gomma della penna), linea/freccia/rettangolo/cerchio, 8 colori, 4 spessori, più dita insieme, annulla/ripeti (Ctrl+Z/Y), pagine, sfondi bianco/quadretti/righe/verde/nero, schermo intero. Le pagine si salvano nel dispositivo (IndexedDB). Codice in `site/assets/disegna.js`.
 - **Estrai:** estrattore per le interrogazioni che non ripete nessuno finché non sono usciti tutti (giro); assenti del giorno con un tocco; «Annulla ultima».
 - **Timer:** conto alla rovescia con preset, ±1 minuto e suono finale; continua anche se si cambia strumento.
 - **Gruppi:** gruppi casuali bilanciati per numero di gruppi o persone per gruppo, esclusi gli assenti.
@@ -43,6 +44,11 @@ La cartella `android/` contiene una piccola app (`it.fiveahub.lavagna`, «Lavagn
 sudo apt install android-sdk-build-tools android-sdk-platform-23 dalvik-exchange apksigner zipalign
 android/build.sh            # crea android/Lavagna-5A.apk
 ```
+
+Dalla versione 1.4:
+
+- **Browser integrato** (`BrowserActivity`): i link esterni e il pulsante «Browser» della lavagna aprono un browser dentro l'app, con barra indirizzi e ricerca Google, avanti/indietro, zoom, siti in versione desktop (o mobile), video a schermo intero, download nella cartella Download e caricamento file. Il pulsante «✕ Lavagna» torna alla lavagna.
+- **Avvio automatico** (`BootReceiver`): all'accensione la lavagna apre l'app. Da Android 10 serve il permesso «Mostra sopra altre app», che l'app chiede al primo avvio (anche da Impostazioni → Avvio automatico). L'app va aperta almeno una volta dopo l'installazione.
 
 Per aggiornare un'app già installata serve la stessa chiave di firma (keystore): altrimenti va disinstallata prima, e i dati della lavagna si perdono (esporta prima il backup dalle impostazioni).
 

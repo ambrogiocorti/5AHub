@@ -9,6 +9,7 @@ const STORE = '5ahub.board.v1';
 const LIVE = /^https:\/\/[a-z0-9.-]+\.supabase\.co$/i.test(config.supabaseUrl || '') && Boolean(config.supabasePublishableKey);
 const db = (LIVE && window.supabase?.createClient) ? window.supabase.createClient(config.supabaseUrl, config.supabasePublishableKey, {auth: {persistSession: false, autoRefreshToken: false}}) : null;
 const IN_APP = /5AHubLavagna\//.test(navigator.userAgent); // aperta dall'app Android (già a schermo intero)
+const BRIDGE = window.Lavagna5A || null;                     // funzioni dell'app Android (browser, avvio automatico)
 const DAYS = ['Lun', 'Mar', 'Mer', 'Gio', 'Ven', 'Sab'];
 const GROUP_COLORS = ['#4f86f0', '#3dd4c2', '#f5c542', '#ef5b5b', '#b48cf2', '#f59b42', '#5ccf7a', '#f27ab8', '#7fc8f8', '#d0d66a'];
 
@@ -177,6 +178,7 @@ function refreshAfterSync() {
   refreshPending = false;
   if (route === 'dash') render(); else rerenderView();
 }
+function autostartInfo() { try { return JSON.parse(BRIDGE.autostartInfo()); } catch { return {enabled: false, allowed: false}; } }
 function syncStatusText() {
   if (!sync.pin) return 'Questo dispositivo non è collegato.';
   if (sync.error) return 'Errore: ' + sync.error;
@@ -225,6 +227,8 @@ const P = {
   exam: '<path d="M9 3h6l1 2h3v16H5V5h3l1-2Z"/><path d="m9 13 2 2 4-4"/>',
   book: '<path d="M4 4.5A1.5 1.5 0 0 1 5.5 3H20v15H5.5A1.5 1.5 0 0 0 4 19.5v-15Z"/><path d="M4 19.5A1.5 1.5 0 0 0 5.5 21H20v-3M8 7h8"/>',
   ext: '<path d="M13 5h6v6M19 5l-9 9"/><path d="M19 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2h6"/>',
+  pen: '<path d="M4 20l4-1 11-11a2.1 2.1 0 0 0-3-3L5 16l-1 4Z"/><path d="M14 6l3 3"/>',
+  globe: '<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.5 2.6 3.8 5.6 3.8 9s-1.3 6.4-3.8 9c-2.5-2.6-3.8-5.6-3.8-9S9.5 5.6 12 3Z"/>',
   play: '<path d="M7 4v16l13-8L7 4Z" fill="currentColor"/>',
   pause: '<path d="M7 4h3v16H7zM14 4h3v16h-3z" fill="currentColor"/>',
   reset: '<path d="M4 11a8 8 0 1 1 2.3 5.7M4 20v-5h5"/>',
@@ -236,6 +240,7 @@ const icon = (n, s = 24) => `<svg width="${s}" height="${s}" viewBox="0 0 24 24"
 /* ---------- Navigazione ---------- */
 const VIEWS = [
   ['dash', 'dash', 'Schermo', 'Orologio, campanella e impegni della classe'],
+  ['disegna', 'pen', 'Disegna', 'Lavagna per scrivere e disegnare'],
   ['estrai', 'draw', 'Estrai', 'Estrattore equo per le interrogazioni'],
   ['timer', 'timer', 'Timer', 'Conto alla rovescia'],
   ['verifica', 'exam', 'Verifica', 'Modalità verifica'],
@@ -302,7 +307,8 @@ function shell() {
   return `<div class="board">
   <nav class="rail" aria-label="Strumenti">
     <div class="rail-brand"><span>5A</span></div>
-    ${VIEWS.slice(0, 6).map(([r, ic, t]) => `<button class="rail-btn ${route === r ? 'on' : ''}" data-go="${r}" ${route === r ? 'aria-current="page"' : ''}>${icon(ic)}${t}</button>`).join('')}
+    ${VIEWS.slice(0, 7).map(([r, ic, t]) => `<button class="rail-btn ${route === r ? 'on' : ''}" data-go="${r}" ${route === r ? 'aria-current="page"' : ''}>${icon(ic)}${t}</button>`).join('')}
+    ${BRIDGE ? `<button class="rail-btn" data-act="open-browser">${icon('globe')}Browser</button>` : ''}
     <div class="rail-space"></div>
     <button class="rail-btn ${route === 'impostazioni' ? 'on' : ''}" data-go="impostazioni">${icon('settings')}Impostazioni</button>
     <a class="rail-btn" href="./" title="Torna a 5AHub">${icon('back')}Sito</a>
@@ -320,6 +326,7 @@ function render() {
   if (bgFull) { bgFull = false; document.body.classList.remove('video-full'); }
   timerEditing = false;
   route = routeFromHash();
+  document.body.dataset.view = route;
   root.innerHTML = shell();
   document.title = (VIEWS.find(v => v[0] === route)[2]) + ' · Lavagna 5AHub';
   cleanup = MOUNT[route]?.() || null;
@@ -804,6 +811,9 @@ function settingsHTML() {
     <div class="panel"><h2>Video di sfondo</h2><p class="muted">Compare dietro lo schermo principale.</p>
       <div class="row" style="margin-top:1em">${[['auto', 'Automatico (per data)'], ...backgrounds.map(b => [b.file, b.titolo]), ['none', 'Nessuno']].map(([k, t]) => `<button class="btn small ${(S.bg || 'auto') === k ? 'sel' : ''}" data-act="bg-set" data-bg="${esc(k)}">${esc(t)}</button>`).join('')}</div>
       <p class="hint">${backgrounds.length ? `Oggi: ${esc(currentBackground()?.titolo || 'nessun video')}.` : 'Nessun video in assets/sfondi.'} Per cambiarlo: copia il nuovo .mp4 nella cartella <b>site/assets/sfondi</b> e aggiungilo in <b>sfondi.json</b>, con le date in cui deve comparire.</p></div>
+    ${BRIDGE ? (() => { const a = autostartInfo(); return `<div class="panel"><h2>Avvio automatico</h2><p class="muted">Quando la lavagna si accende, l'app Lavagna 5A si apre da sola.</p>
+      <p class="sync-status ${a.enabled && a.allowed ? '' : 'err'}">${a.enabled ? (a.allowed ? 'Attivo' : 'Manca il permesso «Mostra sopra altre app»: senza, Android non permette l\'apertura automatica') : 'Disattivato'}</p>
+      <div class="row" style="margin-top:1em">${a.enabled && !a.allowed ? '<button class="btn small primary" data-act="autostart-perm">Concedi il permesso</button>' : ''}<button class="btn small" data-act="autostart-toggle">${a.enabled ? 'Disattiva' : 'Attiva'}</button></div></div>`; })() : ''}
     <div class="panel"><h2>Sincronizzazione</h2><p class="muted">Con il codice lavagna, studenti, orario, conti alla rovescia, video e interrogazioni sono uguali su tutti i dispositivi che aprono la lavagna.</p>
       <p class="sync-status ${sync.error ? 'err' : ''}" id="sync-status">${esc(syncStatusText())}</p>
       ${sync.pin ? `<div class="row" style="margin-top:1em"><button class="btn small" data-act="sync-now">Sincronizza ora</button><button class="btn small danger" data-act="sync-off">Scollega</button></div>`
@@ -823,8 +833,14 @@ function saveStudents() {
 }
 
 /* ---------- Tabelle viste ---------- */
-const VIEW_HTML = {dash: dashHTML, estrai: drawHTML, timer: timerHTML, verifica: examHTML, gruppi: groupsHTML, ebook: ebookHTML, impostazioni: settingsHTML};
+const VIEW_HTML = {disegna: () => '<div id="wb-root" style="height:100%"></div>', dash: dashHTML, estrai: drawHTML, timer: timerHTML, verifica: examHTML, gruppi: groupsHTML, ebook: ebookHTML, impostazioni: settingsHTML};
 const MOUNT = {
+  disegna() {
+    const el = document.querySelector('#wb-root');
+    if (!el || !window.Disegna) return null;
+    const ready = window.Disegna.mount(el);
+    return () => ready.then(stop => stop && stop());
+  },
   verifica() {
     document.body.classList.toggle('exam-mode', !!S.exam);
     examTick();
@@ -852,6 +868,9 @@ root.addEventListener('click', e => {
       else document.documentElement.requestFullscreen?.().catch(() => toast('Schermo intero non disponibile'));
       break;
     case 'draw': doDraw(); break;
+    case 'open-browser': try { BRIDGE?.openBrowser(''); } catch {} break;
+    case 'autostart-perm': try { BRIDGE?.openAutostartPermission(); } catch {} break;
+    case 'autostart-toggle': try { BRIDGE?.setAutostart(!autostartInfo().enabled); } catch {} rerenderView(); break;
     case 'bg-mute': {
       bgMuted = !bgMuted;
       const v = document.querySelector('.bg-video');
@@ -1013,7 +1032,7 @@ function decorFrame(t) {
   decor.last = t;
   const {ctx, w, h} = decor, conf = DECOR[decor.theme];
   // Sullo Schermo con il video di sfondo niente particelle: il video ha già la sua neve e la lavagna resta fluida.
-  if (route === 'dash' && !document.body.classList.contains('exam-mode') && document.querySelector('.bg-video')) {
+  if (route === 'disegna' || (route === 'dash' && !document.body.classList.contains('exam-mode') && document.querySelector('.bg-video'))) {
     if (!decor.idle) { ctx.clearRect(0, 0, w, h); decor.idle = true; }
     return;
   }
@@ -1066,7 +1085,7 @@ document.addEventListener('visibilitychange', () => {
 /* ---------- Schermo sempre acceso ---------- */
 let wakeLock = null;
 async function keepAwake() { try { if ('wakeLock' in navigator && document.visibilityState === 'visible') wakeLock = await navigator.wakeLock.request('screen'); } catch {} }
-document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') { keepAwake(); loadRemote(); loadUpcoming(); pullSync(); } else if (sync.dirty.size) pushSync(); });
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') { if (route === 'impostazioni' && BRIDGE) rerenderView(); keepAwake(); loadRemote(); loadUpcoming(); pullSync(); } else if (sync.dirty.size) pushSync(); });
 
 if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
   window.addEventListener('load', () => navigator.serviceWorker.register('./sw.js', {scope: './'}).catch(() => {}));

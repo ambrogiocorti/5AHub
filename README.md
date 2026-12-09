@@ -49,6 +49,11 @@ Dalla versione 1.4:
 - **Browser integrato** (`BrowserActivity`): i link esterni e il pulsante «Browser» della lavagna aprono un browser dentro l'app, con barra indirizzi e ricerca Google, avanti/indietro, zoom, siti in versione desktop (o mobile), video a schermo intero, download nella cartella Download e caricamento file. Il pulsante «✕ Lavagna» torna alla lavagna.
 - **Avvio automatico** (`BootReceiver`): all'accensione la lavagna apre l'app. Da Android 10 serve il permesso «Mostra sopra altre app», che l'app chiede al primo avvio (anche da Impostazioni → Avvio automatico). L'app va aperta almeno una volta dopo l'installazione.
 
+Dalla versione 1.5:
+
+- **Schermata Home** (consigliato): Impostazioni → Avvio automatico → «Usa come schermata Home». Android apre la lavagna da solo a ogni accensione, senza permessi speciali. Le altre app si aprono dal pulsante **App** della barra laterale; «Torna alla Home originale» annulla. Finché l'avvio non è sistemato, l'app lo chiede a ogni apertura (con «Non chiedere più»).
+- **Fluidità** (Impostazioni → Fluidità, per dispositivo): Automatico misura i fotogrammi al secondo e, se la lavagna rallenta, spegne neve e luci animate; Leggera/Minima le spengono sempre (Minima mostra l'immagine del video al posto del video). Gli addobbi sono animazioni CSS sulla GPU, senza canvas.
+
 Per aggiornare un'app già installata serve la stessa chiave di firma (keystore): altrimenti va disinstallata prima, e i dati della lavagna si perdono (esporta prima il backup dalle impostazioni).
 
 ### Addobbi

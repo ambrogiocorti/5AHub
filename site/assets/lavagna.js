@@ -236,7 +236,6 @@ const P = {
   exam: '<path d="M9 3h6l1 2h3v16H5V5h3l1-2Z"/><path d="m9 13 2 2 4-4"/>',
   book: '<path d="M4 4.5A1.5 1.5 0 0 1 5.5 3H20v15H5.5A1.5 1.5 0 0 0 4 19.5v-15Z"/><path d="M4 19.5A1.5 1.5 0 0 0 5.5 21H20v-3M8 7h8"/>',
   ext: '<path d="M13 5h6v6M19 5l-9 9"/><path d="M19 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2h6"/>',
-  pen: '<path d="M4 20l4-1 11-11a2.1 2.1 0 0 0-3-3L5 16l-1 4Z"/><path d="M14 6l3 3"/>',
   globe: '<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.5 2.6 3.8 5.6 3.8 9s-1.3 6.4-3.8 9c-2.5-2.6-3.8-5.6-3.8-9S9.5 5.6 12 3Z"/>',
   play: '<path d="M7 4v16l13-8L7 4Z" fill="currentColor"/>',
   pause: '<path d="M7 4h3v16H7zM14 4h3v16h-3z" fill="currentColor"/>',
@@ -357,7 +356,7 @@ function render() {
   document.title = (VIEWS.find(v => v[0] === route)[2]) + ' · Lavagna 5AHub';
   cleanup = MOUNT[route]?.() || null;
   tick(); timerPaint(); fitAgenda();
-  if (route === 'dash') mountAgenda();
+  if (route === 'dash' && agendaReady) mountAgenda();
   resumeDecor();
 }
 function rerenderView() { if (cleanup) { try { cleanup(); } catch {} } document.querySelector('#view').innerHTML = VIEW_HTML[route](); cleanup = MOUNT[route]?.() || null; tick(); timerPaint(); }
@@ -400,6 +399,7 @@ function periodHTML(now) {
   return `<div class="period"><div><div class="eyebrow">Fine giornata</div><div class="period-name">Lezioni finite</div><div class="period-meta">${lessons.length} ore oggi. Buon pomeriggio!</div></div></div>`;
 }
 let calendarSources = [];
+let agendaReady = false;
 function agendaUrl() {
   const base = config.googleCalendarEmbed;
   if (!base) return '';
@@ -542,17 +542,12 @@ function mountAgenda() {
   else setTimeout(start, 250);
 }
 async function loadRemote() {
-  if (!db) return;
+  if (!db) { agendaReady = true; if (route === 'dash') mountAgenda(); return; }
   try {
     const src = await db.from('hub_calendar_sources').select('subject,calendar_id,color').order('subject');
-    if (!src.error) {
-      const next = (src.data || []).filter(x => x.calendar_id && /^#[0-9a-f]{6}$/i.test(x.color));
-      if (JSON.stringify(next) !== JSON.stringify(calendarSources)) {
-        calendarSources = next;
-        mountAgenda();
-      }
-    }
+    if (!src.error) calendarSources = (src.data || []).filter(x => x.calendar_id && /^#[0-9a-f]{6}$/i.test(x.color));
   } catch (e) { console.warn('Dati del portale non disponibili', e); }
+  finally { agendaReady = true; if (route === 'dash') mountAgenda(); }
 }
 // Il calendario usa lo spazio che resta nella colonna; se è troppo poco viene nascosto.
 function fitAgenda() {

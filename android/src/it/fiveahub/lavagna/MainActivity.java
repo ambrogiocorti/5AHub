@@ -1,9 +1,16 @@
 package it.fiveahub.lavagna;
 
 import android.app.Activity;
+import android.app.AlertDialog;
+import android.content.Context;
+import android.content.DialogInterface;
 import android.content.Intent;
+import android.content.SharedPreferences;
 import android.net.Uri;
+import android.os.Build;
 import android.os.Bundle;
+import android.provider.Settings;
+import android.webkit.JavascriptInterface;
 import android.view.View;
 import android.view.Window;
 import android.view.WindowManager;
@@ -15,6 +22,7 @@ import android.webkit.WebView;
 import android.webkit.WebViewClient;
 
 import org.json.JSONArray;
+import org.json.JSONObject;
 
 import java.io.BufferedReader;
 import java.io.InputStreamReader;
@@ -23,6 +31,8 @@ import java.io.InputStreamReader;
  * Lavagna 5A: apre https://5ahub.it/lavagna.html a schermo intero.
  * Tutto il contenuto (strumenti, orario, video di sfondo) arriva dal sito,
  * quindi gli aggiornamenti non richiedono di reinstallare l'app.
+ * I link esterni si aprono nel browser integrato (BrowserActivity), senza uscire dall'app.
+ * All'accensione della lavagna l'app si apre da sola (BootReceiver).
  */
 public class MainActivity extends Activity {
     private static final String HOST = "5ahub.it";
@@ -47,7 +57,7 @@ public class MainActivity extends Activity {
         s.setCacheMode(WebSettings.LOAD_DEFAULT);
         s.setTextZoom(100);
         s.setAllowFileAccess(false);
-        s.setUserAgentString(s.getUserAgentString() + " 5AHubLavagna/1.3");
+        s.setUserAgentString(s.getUserAgentString() + " 5AHubLavagna/1.4");
 
         web.setWebViewClient(new WebViewClient() {
             @Override
@@ -72,10 +82,60 @@ public class MainActivity extends Activity {
         });
 
         web.setWebChromeClient(new WebChromeClient());
+        // Funzioni dell'app per la pagina della lavagna (solo 5ahub.it viene caricato in questa WebView).
+        web.addJavascriptInterface(new Bridge(), "Lavagna5A");
 
         setContentView(web);
         if (savedInstanceState == null || web.restoreState(savedInstanceState) == null) {
             web.loadUrl(START);
+        }
+        askAutostartPermissionOnce();
+    }
+
+    static SharedPreferences prefs(Context c) { return c.getSharedPreferences("lavagna", MODE_PRIVATE); }
+
+    /** Da Android 10 un'app può aprirsi da sola all'avvio solo con il permesso «Mostra sopra altre app». */
+    static boolean canAutostart(Context c) {
+        return Build.VERSION.SDK_INT < 29 || Settings.canDrawOverlays(c);
+    }
+
+    void openOverlaySettings() {
+        try {
+            startActivity(new Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:" + getPackageName())));
+        } catch (Exception e) {
+            try { startActivity(new Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION)); } catch (Exception ignored) { }
+        }
+    }
+
+    private void askAutostartPermissionOnce() {
+        SharedPreferences p = prefs(this);
+        if (!p.getBoolean("autostart", true) || canAutostart(this) || p.getBoolean("askedOverlay", false)) return;
+        p.edit().putBoolean("askedOverlay", true).apply();
+        new AlertDialog.Builder(this)
+                .setTitle("Apertura automatica")
+                .setMessage("Per aprire Lavagna 5A da sola quando la lavagna si accende, Android chiede il permesso "
+                        + "«Mostra sopra altre app». Nella prossima schermata attiva l'interruttore per Lavagna 5A, poi torna indietro.")
+                .setPositiveButton("Apri impostazioni", new DialogInterface.OnClickListener() {
+                    @Override public void onClick(DialogInterface d, int w) { openOverlaySettings(); }
+                })
+                .setNegativeButton("Non ora", null)
+                .show();
+    }
+
+    /** Ponte JavaScript → app. I metodi girano su un thread secondario: le azioni passano dal thread principale. */
+    private class Bridge {
+        @JavascriptInterface public void openBrowser(final String url) {
+            runOnUiThread(new Runnable() { @Override public void run() { BrowserActivity.open(MainActivity.this, url); } });
+        }
+        @JavascriptInterface public String autostartInfo() {
+            try {
+                return new JSONObject().put("enabled", prefs(MainActivity.this).getBoolean("autostart", true))
+                        .put("allowed", canAutostart(MainActivity.this)).toString();
+            } catch (Exception e) { return "{}"; }
+        }
+        @JavascriptInterface public void setAutostart(boolean on) { prefs(MainActivity.this).edit().putBoolean("autostart", on).apply(); }
+        @JavascriptInterface public void openAutostartPermission() {
+            runOnUiThread(new Runnable() { @Override public void run() { openOverlaySettings(); } });
         }
     }
 
@@ -98,11 +158,12 @@ public class MainActivity extends Activity {
         view.evaluateJavascript(js, null);
     }
 
-    /** Il sito della classe resta nell'app; gli altri link (Google, moduli, ...) si aprono nel browser. */
+    /** Il sito della classe resta qui; le pagine web esterne si aprono nel browser integrato, il resto (mail, telefono) nelle app di sistema. */
     private boolean openOutside(Uri uri) {
-        String host = uri.getHost();
+        String host = uri.getHost(), scheme = uri.getScheme();
         if (host != null && (host.equals(HOST) || host.endsWith("." + HOST))) return false;
-        if ("about".equals(uri.getScheme()) || "data".equals(uri.getScheme())) return false;
+        if ("about".equals(scheme) || "data".equals(scheme)) return false;
+        if ("http".equals(scheme) || "https".equals(scheme)) { BrowserActivity.open(this, uri.toString()); return true; }
         try { startActivity(new Intent(Intent.ACTION_VIEW, uri)); } catch (Exception ignored) { }
         return true;
     }

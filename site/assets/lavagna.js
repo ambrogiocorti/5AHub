@@ -411,7 +411,21 @@ function countdownsHTML() {
   const all = (S.countdowns || []).map(c => ({...c, n: daysUntil(c.date)})).filter(c => c.name && c.n !== null && c.n >= 0).sort((a, b) => a.n - b.n);
   const pinned = all.filter(c => c.pin).slice(0, 3);
   const list = [...all.filter(c => !c.pin).slice(0, 3 - pinned.length), ...pinned].sort((a, b) => a.n - b.n);
+  const giorni = n => n === 0 ? 'oggi' : n === 1 ? '1 giorno' : `${n} giorni`;
+  if (S.cdMode === 'bar') {
+    // Barra: quanto è passato dall'inizio della scuola alla data dell'evento.
+    return list.map(c => {
+      const total = Math.max(1, daysBetween(SCHOOL_START, c.date));
+      const pct = Math.max(0, Math.min(100, (total - c.n) / total * 100));
+      return `<div class="cd cdbar ${c.pin ? 'pin' : ''}"><small>${esc(c.name)}</small><div class="cdtrack"><i style="width:${pct.toFixed(1)}%"></i></div><span><b>${Math.floor(pct)}%</b> · ${giorni(c.n)}</span></div>`;
+    }).join('');
+  }
   return list.map(c => `<div class="cd ${c.pin ? 'pin' : ''}"><b>${c.n === 0 ? 'Oggi' : c.n}</b><span>${c.n === 0 ? '' : c.n === 1 ? 'giorno' : 'giorni'}</span><small>${esc(c.name)}</small></div>`).join('');
+}
+const SCHOOL_START = '2026-09-14';   // primo giorno di scuola 2026/27 (START del calendario di classe)
+function daysBetween(a, b) {
+  const p = x => { const [y, m, d] = x.split('-').map(Number); return new Date(y, m - 1, d); };
+  return Math.round((p(b) - p(a)) / 86400000);
 }
 
 /* Verifiche e interrogazioni dei prossimi 3 giorni di scuola, da Notion (funzione notion-calendar). */
@@ -461,7 +475,7 @@ function dashHTML() {
   const url = agendaUrl();
   return `<div class="dash">
     <div class="dash-left">
-      <div class="clock-card"><div class="eyebrow">Classe ${esc(config.className || '5A')} · ${esc(config.academicYear || '')}</div><div class="big-time" id="d-time"></div><div class="big-date" id="d-date"></div><div class="countdowns" id="d-count">${countdownsHTML()}</div>${currentBackground() ? videoControls() : ''}</div>
+      <div class="clock-card"><div class="eyebrow">Classe ${esc(config.className || '5A')} · ${esc(config.academicYear || '')}</div><div class="big-time" id="d-time"></div><div class="big-date" id="d-date"></div><div class="countdowns ${S.cdMode === 'bar' ? 'bars' : ''}" id="d-count" data-act="cd-mode" role="button" tabindex="0" title="Tocca per cambiare visualizzazione" aria-label="Conti alla rovescia: tocca per passare da giorni a barra">${countdownsHTML()}</div>${currentBackground() ? videoControls() : ''}</div>
       <div class="panel" id="d-period"></div>
     </div>
     <div class="dash-right">
@@ -852,6 +866,7 @@ root.addEventListener('click', e => {
     }
     case 'sync-now': pullSync().then(r => toast(r.ok ? 'Sincronizzato' : (r.error || 'Errore'))); break;
     case 'sync-off': if (confirmSoft(el, 'Tocca di nuovo per confermare')) { sync.pin = ''; sync.ready = false; sync.snap = {}; sync.dirty.clear(); try { localStorage.removeItem(PIN_KEY); } catch {} rerenderView(); } break;
+    case 'cd-mode': S.cdMode = S.cdMode === 'bar' ? 'days' : 'bar'; save(); el.innerHTML = countdownsHTML(); el.classList.toggle('bars', S.cdMode === 'bar'); break;
     case 'decor-set': S.decor = el.dataset.decor; save(); applyDecor(); rerenderView(); break;
     case 'g-make': S.lastGroups = makeGroups(); save(); tone(700, 0, .12); rerenderView(); break;
     case 's-save-students': saveStudents(); rerenderView(); break;
@@ -990,7 +1005,9 @@ function applyDecor() {
   decor.canvas = box.querySelector('canvas'); decor.ctx = decor.canvas.getContext('2d');
   decorResize();
   const n = Math.round(Math.min(90, Math.max(30, decor.w * decor.h / 26000)) * ({confetti: .8, bubbles: .45}[DECOR[t].kind] || 1));
-  decor.parts = Array.from({length: reduce ? 0 : n}, () => makePart(t, true));
+  // Sopra il video di sfondo meno particelle: la lavagna deve già decodificare il video.
+  const withVideo = !!currentBackground();
+  decor.parts = Array.from({length: reduce ? 0 : Math.round(n * (withVideo ? .5 : 1))}, () => makePart(t, true));
   if (!reduce) decor.raf = requestAnimationFrame(decorFrame);
 }
 window.addEventListener('resize', () => { decorResize(); if (decor.theme) { const g = document.querySelector('#decor .garland'); if (g) g.outerHTML = garlandHTML(decor.theme); } });

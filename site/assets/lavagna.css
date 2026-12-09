@@ -158,14 +158,14 @@ textarea:focus,input:focus,select:focus{border-color:var(--aqua);outline:0}
 /* Video di sfondo dello schermo principale */
 .stage{position:relative;overflow:hidden}
 .stage>.topline,.stage>.view{position:relative;z-index:1}
-.bg-video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;z-index:0;pointer-events:none}
+.bg-video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;z-index:0;pointer-events:none;transform:translateZ(0)}
 .bg-shade{position:absolute;inset:0;z-index:0;pointer-events:none;background:linear-gradient(90deg,rgba(7,16,30,.72) 0%,rgba(7,16,30,.28) 45%,rgba(7,16,30,.62) 100%),linear-gradient(0deg,rgba(7,16,30,.55),transparent 35%)}
-.with-bg .clock-card{background:rgba(10,22,40,.28);border-color:rgba(255,255,255,.14);backdrop-filter:blur(1px)}
+.with-bg .clock-card{background:rgba(10,22,40,.28);border-color:rgba(255,255,255,.14);}
 .with-bg .clock-card:after{display:none}
 .with-bg .big-time,.with-bg .big-date,.with-bg .topline{text-shadow:0 2px 18px rgba(0,0,0,.55)}
-.with-bg .panel{background:rgba(15,30,50,.78);border-color:rgba(255,255,255,.12);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px)}
+.with-bg .panel{background:rgba(13,27,46,.9);border-color:rgba(255,255,255,.12);}
 .vid-ctrl{position:absolute;right:clamp(16px,1.6vw,30px);bottom:clamp(16px,1.6vw,30px);display:flex;gap:clamp(8px,.7vw,14px);z-index:2}
-.vbtn{width:clamp(54px,3.6vw,72px);height:clamp(54px,3.6vw,72px);border-radius:50%;display:grid;place-items:center;background:rgba(8,18,34,.55);border:1px solid rgba(255,255,255,.28);color:#fff;-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px);transition:background .15s,transform .08s}
+.vbtn{width:clamp(54px,3.6vw,72px);height:clamp(54px,3.6vw,72px);border-radius:50%;display:grid;place-items:center;background:rgba(8,18,34,.72);border:1px solid rgba(255,255,255,.28);color:#fff;transition:background .15s,transform .08s}
 .vbtn svg{width:46%;height:46%}
 .vbtn:hover{background:rgba(8,18,34,.8)}
 .vbtn:active{transform:scale(.94)}
@@ -179,7 +179,7 @@ body.video-full .vid-ctrl{visibility:visible;position:fixed;right:32px;bottom:32
 
 /* Conti alla rovescia (Schermo) */
 .countdowns{display:flex;gap:clamp(10px,1vw,20px);margin-top:clamp(14px,1.6vw,32px);flex-wrap:wrap;position:relative;z-index:1}
-.cd{display:grid;grid-template-columns:auto 1fr;grid-template-rows:auto auto;column-gap:.45em;align-items:baseline;padding:.55em .95em;border-radius:16px;background:rgba(8,18,34,.5);border:1px solid rgba(255,255,255,.16);-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px)}
+.cd{display:grid;grid-template-columns:auto 1fr;grid-template-rows:auto auto;column-gap:.45em;align-items:baseline;padding:.55em .95em;border-radius:16px;background:rgba(8,18,34,.72);border:1px solid rgba(255,255,255,.16);}
 .cd b{grid-row:1/3;font:800 clamp(30px,2.6vw,56px)/1 var(--head);font-variant-numeric:tabular-nums;letter-spacing:-.03em}
 .cd span{color:var(--soft);font-weight:700;font-size:.85em}
 .cd small{color:#fff;font-weight:700;font-size:.9em;white-space:nowrap}
@@ -254,3 +254,16 @@ body[data-season=""] .topline{padding-top:clamp(12px,1.1vw,22px)}
 .dash-right>.panel:not(.agenda){flex-shrink:0}
 .dash-right>.agenda{flex:1 1 0;min-height:0;overflow:hidden}
 .dash-right>.agenda h2{flex-shrink:0}
+
+/* Conti alla rovescia: tocco per passare da giorni a barra di avanzamento */
+.countdowns{cursor:pointer;-webkit-tap-highlight-color:transparent}
+.countdowns:active .cd{transform:scale(.98)}
+.cd{transition:transform .12s}
+.cd.cdbar{display:flex;flex-direction:column;align-items:stretch;gap:.45em;min-width:clamp(180px,13vw,280px);padding:.7em 1em}
+.cd.cdbar small{font-size:.95em}
+.cdtrack{height:12px;border-radius:99px;background:rgba(255,255,255,.14);overflow:hidden}
+.cdtrack i{display:block;height:100%;border-radius:inherit;background:linear-gradient(90deg,var(--blue),var(--aqua));animation:grow .7s cubic-bezier(.2,.8,.2,1) both}
+.cd.cdbar.pin .cdtrack i{background:linear-gradient(90deg,var(--aqua),#9af5e8)}
+.cd.cdbar span{color:var(--soft);font-weight:700;font-size:.85em}
+.cd.cdbar span b{grid-row:auto;font:800 1.25em var(--head);color:#fff;letter-spacing:0}
+@keyframes grow{from{width:0}}

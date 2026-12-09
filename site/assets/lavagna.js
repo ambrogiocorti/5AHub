@@ -57,6 +57,7 @@ const DEFAULTS = {
     {name: 'Maturità · 1ª prova', date: '2027-06-16', pin: true}
   ],
   exam: null,             // modalità verifica in corso: {subject, start, end} (ISO)
+  rest: {on: true, after: 30, before: 20},   // riposo: minuti dopo l'ultima ora / prima della prima
 };
 // Giorni senza lezione 2026/27 (calendario della classe). Estremi inclusi.
 const NO_SCHOOL = [
@@ -237,6 +238,7 @@ const P = {
   exam: '<path d="M9 3h6l1 2h3v16H5V5h3l1-2Z"/><path d="m9 13 2 2 4-4"/>',
   book: '<path d="M4 4.5A1.5 1.5 0 0 1 5.5 3H20v15H5.5A1.5 1.5 0 0 0 4 19.5v-15Z"/><path d="M4 19.5A1.5 1.5 0 0 0 5.5 21H20v-3M8 7h8"/>',
   ext: '<path d="M13 5h6v6M19 5l-9 9"/><path d="M19 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2h6"/>',
+  cast: '<path d="M3 8V6a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-6"/><path d="M3 12a9 9 0 0 1 9 9M3 16a5 5 0 0 1 5 5M3 20h.01"/>',
   apps: '<rect x="4" y="4" width="6" height="6" rx="1.5"/><rect x="14" y="4" width="6" height="6" rx="1.5"/><rect x="4" y="14" width="6" height="6" rx="1.5"/><rect x="14" y="14" width="6" height="6" rx="1.5"/>',
   globe: '<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.5 2.6 3.8 5.6 3.8 9s-1.3 6.4-3.8 9c-2.5-2.6-3.8-5.6-3.8-9S9.5 5.6 12 3Z"/>',
   play: '<path d="M7 4v16l13-8L7 4Z" fill="currentColor"/>',
@@ -251,6 +253,7 @@ const icon = (n, s = 24) => `<svg width="${s}" height="${s}" viewBox="0 0 24 24"
 const VIEWS = [
   ['dash', 'dash', 'Schermo', 'Orologio, campanella e impegni della classe'],
   ['disegna', 'pen', 'Disegna', 'Scrivi e disegna con penna o dita'],
+  ['proietta', 'cast', 'Proietta', 'Lo schermo di un PC o la fotocamera di un telefono, senza cavi'],
   ['estrai', 'draw', 'Estrai', 'Estrattore equo per le interrogazioni'],
   ['timer', 'timer', 'Timer', 'Conto alla rovescia'],
   ['verifica', 'exam', 'Verifica', 'Modalità verifica'],
@@ -347,7 +350,7 @@ function shell() {
   <section class="stage ${bg ? 'with-bg' : ''}">${bg ? bgVideo(bg) : ''}
     <header class="topline">
       <div><h1>${esc(v[2] === 'Schermo' ? 'Lavagna 5A' : v[2])}</h1><div class="sub">${esc(v[3])}</div></div>
-      <div class="top-tools"><span id="timer-pill"></span>${route !== 'dash' ? '<span class="mini-clock" id="mini-clock"></span>' : ''}${IN_APP ? '' : `<button class="btn icon ghost" data-act="fullscreen" title="Schermo intero" aria-label="Schermo intero">${icon('full')}</button>`}</div>
+      <div class="top-tools">${appUpdate ? `<button class="btn small upd-pill" data-act="app-update">Aggiorna app ${esc(appUpdate.versionName)}</button>` : ''}<span id="timer-pill"></span>${route !== 'dash' ? '<span class="mini-clock" id="mini-clock"></span>' : ''}${IN_APP ? '' : `<button class="btn icon ghost" data-act="fullscreen" title="Schermo intero" aria-label="Schermo intero">${icon('full')}</button>`}</div>
     </header>
     <main class="view" id="view">${VIEW_HTML[route]()}</main>
   </section></div>`;
@@ -581,6 +584,7 @@ function tick() {
   if (d && (!d.textContent || now.getSeconds() === 0)) { const t2 = now.toLocaleDateString('it-IT', {weekday: 'long', day: 'numeric', month: 'long'}); const v = t2.charAt(0).toUpperCase() + t2.slice(1); if (d.textContent !== v) d.textContent = v; }
   const p = document.querySelector('#d-period'); if (p) patchPeriod(p, now);
   const td = document.querySelector('#d-today'); if (td && now.getSeconds() === 0) td.innerHTML = todayHTML(now);
+  restTick(now);
   if (now.getSeconds() === 0) { const c = document.querySelector('#d-count'); if (c) c.innerHTML = countdownsHTML(); const t2 = document.querySelector('#d-tests'); if (t2) t2.innerHTML = testsHTML(); }
 }
 
@@ -875,6 +879,14 @@ function settingsHTML() {
     <div class="panel"><h2>Addobbi</h2><p class="muted">Decorazioni a tema sulla lavagna. In automatico cambiano da sole con la festività vicina.</p>
       <div class="row" style="margin-top:1em">${[['auto', 'Automatico' + (seasonFor(new Date()) ? ' · ' + DECOR[seasonFor(new Date())].label : '')], ...Object.entries(DECOR).map(([k, v]) => [k, v.label]), ['none', 'Nessuno']].map(([k, t]) => `<button class="btn small ${(S.decor || 'auto') === k ? 'sel' : ''}" data-act="decor-set" data-decor="${k}">${esc(t)}</button>`).join('')}</div>
       <p class="hint">Natale dal 1° dicembre all'Epifania · Carnevale fino al sabato grasso ambrosiano · Pasqua dalle due settimane prima · Estate dal 20 maggio. Durante la modalità verifica sono nascosti.</p></div>
+    <div class="panel"><h2>Riposo a fine giornata</h2><p class="muted">Dopo l'ultima ora, nei weekend e nei giorni di vacanza lo schermo si oscura da solo e la mattina si riaccende. Basta toccarlo per riaccenderlo subito.</p>
+      <div class="row" style="margin-top:1em"><button class="btn small ${rest().on ? 'primary' : ''}" data-act="rest-toggle">${rest().on ? 'Attivo' : 'Spento'}</button>
+        <span class="muted">Si oscura dopo</span>${[15, 30, 60, 120].map(m => `<button class="btn small ${rest().after === m ? 'sel' : ''}" data-act="rest-after" data-m="${m}">${m < 60 ? m + ' min' : m / 60 + ' h'}</button>`).join('')}
+        <span class="muted">Si accende prima</span>${[10, 20, 40].map(m => `<button class="btn small ${rest().before === m ? 'sel' : ''}" data-act="rest-before" data-m="${m}">${m} min</button>`).join('')}
+        <button class="btn small ghost" data-act="rest-now">Riposa adesso</button></div>
+      <p class="hint">${(() => { const w = nextWake(new Date()); return w ? `Prossima accensione: ${esc(w.toLocaleString('it-IT', {weekday: 'long', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit'}))}.` : ''; })()} Non si oscura mai durante il timer, una verifica o una proiezione.${BRIDGE && !BRIDGE.setRest ? ' Con l\'app 1.6 lo schermo si spegne davvero e si riaccende da solo.' : ''}</p></div>
+    ${BRIDGE ? `<div class="panel"><h2>App Lavagna 5A</h2><p class="muted">Versione installata: ${esc(autostartInfo().version || '1.4')}${appUpdate ? ` · disponibile la ${esc(appUpdate.versionName)}` : ' · è la più recente'}.</p>
+      ${appUpdate ? `<div class="row" style="margin-top:1em"><button class="btn small primary" data-act="app-update">Aggiorna ora</button></div><p class="hint">${BRIDGE.installUpdate ? 'Android chiede conferma: tocca «Aggiorna». La prima volta potrebbe chiedere di consentire «Installa app sconosciute» per Lavagna 5A.' : 'Si apre il download: al termine tocca il file e conferma «Aggiorna». Dalla 1.6 basterà un tocco.'}</p>` : ''}</div>` : ''}
     <div class="panel"><h2>Fluidità</h2><p class="muted">Se la lavagna rallenta, alleggerisci gli effetti. Vale solo per questo dispositivo.</p>
       <div class="row" style="margin-top:1em">${PERF_OPTS.map(([k, t]) => `<button class="btn small ${perfPref() === k ? 'sel' : ''}" data-act="perf-set" data-perf="${k}">${esc(t)}</button>`).join('')}</div>
       <p class="hint">Automatico: misura la fluidità e, se scende, spegne da solo neve e luci animate. Minima: niente addobbi e immagine fissa al posto del video.${perf.fps ? ` Ultima misura: ${perf.fps} fotogrammi al secondo${perfLevel() !== 'full' ? ' · effetti alleggeriti' : ''}.` : ''}</p></div>
@@ -904,8 +916,9 @@ function saveStudents() {
 }
 
 /* ---------- Tabelle viste ---------- */
-const VIEW_HTML = {disegna: () => '<div id="wb-root" style="height:100%"></div>', dash: dashHTML, estrai: drawHTML, timer: timerHTML, verifica: examHTML, gruppi: groupsHTML, ebook: ebookHTML, impostazioni: settingsHTML};
+const VIEW_HTML = {proietta: projHTML, disegna: () => '<div id="wb-root" style="height:100%"></div>', dash: dashHTML, estrai: drawHTML, timer: timerHTML, verifica: examHTML, gruppi: groupsHTML, ebook: ebookHTML, impostazioni: settingsHTML};
 const MOUNT = {
+  proietta: projMount,
   disegna() {
     const el = document.querySelector('#wb-root');
     if (!el || !window.Disegna) return null;
@@ -954,6 +967,16 @@ root.addEventListener('click', e => {
       paintVideoControls(); break;
     }
     case 'bg-full': setVideoFull(!bgFull); break;
+    case 'app-update': if (appUpdate && BRIDGE) { const u = new URL(appUpdate.apk, location.href).href; try { BRIDGE.installUpdate ? BRIDGE.installUpdate(u) : BRIDGE.openBrowser(u); } catch {} } break;
+    case 'rest-toggle': S.rest = {...rest(), on: !rest().on}; save(); restTick(new Date()); rerenderView(); break;
+    case 'rest-after': S.rest = {...rest(), after: +el.dataset.m}; save(); rerenderView(); break;
+    case 'rest-before': S.rest = {...rest(), before: +el.dataset.m}; save(); rerenderView(); break;
+    case 'rest-now': restForce = true; restWakeUntil = 0; restTick(new Date()); break;
+    case 'pj-accept': projAccept(); break;
+    case 'pj-reject': projReject(); break;
+    case 'pj-stop': projStop(true); break;
+    case 'pj-audio': { const v = document.querySelector('#pj-video'); if (v) { v.muted = !v.muted; el.innerHTML = icon(v.muted ? 'muted' : 'sound', 22); } } break;
+    case 'pj-full': document.body.classList.toggle('pj-full'); break;
     case 'perf-set': try { localStorage.setItem(PERF_KEY, el.dataset.perf); } catch {} perf.auto = 'full'; applyPerf(); rerenderView(); break;
     case 'bg-set': S.bg = el.dataset.bg; save(); rerenderView(); toast('Sfondo aggiornato: apri «Schermo» per vederlo'); break;
     case 'undo-draw': { const n = S.drawn.pop(); if (n) { const h = S.history.findIndex(x => x.name === n); if (h >= 0) S.history.splice(h, 1); lastPick = ''; save(); toast(`${n} rimesso nel mazzo`); rerenderView(); } break; }
@@ -1140,6 +1163,230 @@ function openApps() {
 }
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') appsCache = null; });
 
+/* ---------- Script esterni su richiesta (QR, PDF) ---------- */
+const scriptLoads = {};
+function loadScript(src) {
+  return scriptLoads[src] ||= new Promise((res, rej) => {
+    const el = document.createElement('script'); el.src = src; el.async = true;
+    el.onload = res; el.onerror = () => { delete scriptLoads[src]; rej(Error('Senza connessione: impossibile caricare ' + src.split('/').pop())); };
+    document.head.appendChild(el);
+  });
+}
+async function qrSVG(text) {
+  await loadScript('https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js');
+  const q = window.qrcode(0, 'M'); q.addData(text); q.make();
+  return q.createSvgTag({cellSize: 8, margin: 2, scalable: true});
+}
+window.lavagnaLoadScript = loadScript;
+window.lavagnaQR = qrSVG;
+// Disegna → «Appunti»: il PDF va alla funzione lavagna-appunti con il codice lavagna.
+window.lavagnaUploadNotes = async b64 => {
+  if (!sync.pin) throw Error('Prima imposta il codice lavagna in Impostazioni → Sincronizzazione.');
+  if (!config.supabaseUrl) throw Error('Database non configurato.');
+  const r = await fetch(config.supabaseUrl.replace(/\/$/, '') + '/functions/v1/lavagna-appunti', {
+    method: 'POST', body: JSON.stringify({pin: sync.pin, pdf: b64}),
+    headers: {'Content-Type': 'application/json', apikey: config.supabasePublishableKey}
+  });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok || !j.ok) throw Error(j.error || (r.status === 404 ? 'Funzione appunti non ancora pubblicata.' : 'Errore ' + r.status));
+  return j.url;
+};
+
+/* ---------- Registro errori a distanza (Supabase → private.hub_board_errors) ---------- */
+const errq = {queue: [], sent: 0, seen: new Set(), timer: 0};
+function deviceInfo() { const a = BRIDGE ? autostartInfo() : {}; return a.device ? `${a.device} · Android ${a.android}` : navigator.userAgent.slice(0, 120); }
+function reportError(kind, message, detail) {
+  const key = kind + '|' + String(message).slice(0, 160);
+  if (errq.seen.has(key) || errq.sent + errq.queue.length >= 30) return;     // niente doppioni, max 30 per sessione
+  errq.seen.add(key);
+  const a = BRIDGE ? autostartInfo() : {};
+  errq.queue.push({kind, message: String(message || '').slice(0, 500), detail: String(detail || '').slice(0, 2000), view: route, device: deviceInfo(), app: a.version ? 'app ' + a.version : (IN_APP ? 'app' : 'browser')});
+  clearTimeout(errq.timer); errq.timer = setTimeout(flushErrors, 3000);
+}
+async function flushErrors() {
+  if (!errq.queue.length || !config.supabaseUrl || !navigator.onLine) return;
+  const batch = errq.queue.splice(0, 10);
+  try { await rpc('hub_board_log', {p_entries: batch}); errq.sent += batch.length; } catch {}
+  if (errq.queue.length) errq.timer = setTimeout(flushErrors, 5000);
+}
+window.lavagnaReport = reportError;
+window.addEventListener('error', e => { if (e.message) reportError('errore', e.message, `${e.filename || ''}:${e.lineno || ''}:${e.colno || ''}\n${e.error?.stack || ''}`); });
+window.addEventListener('unhandledrejection', e => reportError('promessa', e.reason?.message || String(e.reason), e.reason?.stack || ''));
+// Blocchi: il controllo ogni secondo arriva in ritardo → la pagina è rimasta ferma.
+let hbLast = performance.now();
+setInterval(() => {
+  const now = performance.now(), late = now - hbLast - 1000; hbLast = now;
+  if (late > 2500 && document.visibilityState === 'visible' && !resting) reportError('blocco', `Pagina ferma per ${(late / 1000).toFixed(1)} s`, `fps ${perf.fps}`);
+}, 1000);
+function takeAppCrashes() { if (!BRIDGE?.takeCrashes) return; try { JSON.parse(BRIDGE.takeCrashes()).forEach(c => reportError('app', c.message, new Date(c.at).toISOString())); } catch {} }
+setTimeout(takeAppCrashes, 5000);
+
+/* ---------- Aggiornamento dell'app Android ---------- */
+let appUpdate = null;
+async function checkAppUpdate() {
+  if (!BRIDGE || !LIVE) return;
+  try {
+    const v = await (await fetch('app/version.json', {cache: 'no-store'})).json();
+    const have = BRIDGE.appVersion ? BRIDGE.appVersion() : ({'1.5': 6, '1.4': 5}[autostartInfo().version] || 5);
+    const had = !!appUpdate;
+    appUpdate = v.versionCode > have ? v : null;
+    if (!!appUpdate !== had && route !== 'disegna') render();
+  } catch {}
+}
+setTimeout(checkAppUpdate, 15000);
+setInterval(checkAppUpdate, 6 * 3600e3);
+
+/* ---------- Riposo a fine giornata ---------- */
+let resting = false, restWakeUntil = 0, restForce = false;
+const rest = () => ({...DEFAULTS.rest, ...(S.rest || {})});
+// Primo e ultimo minuto di lezione del giorno (in secondi), oppure null se non c'è scuola.
+function schoolWindow(d) {
+  const day = d.getDay();
+  let bells = bellList();
+  if (lessonsFor(day)) { let last = -1; bells.forEach((b, k) => { if (!b.brk && subjectOf(day, b)) last = k; }); bells = bells.slice(0, last + 1); }
+  const anyTimetable = Object.keys(S.timetable).some(x => lessonsFor(x));
+  if (day === 0 || noSchool(d) || !bells.length || (anyTimetable && !lessonsFor(day))) return null;
+  const iso = `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+  if (iso < SCHOOL_START) return null;
+  return {s: bells[0].s, e: bells[bells.length - 1].e};
+}
+function nextWake(now) {
+  const r = rest();
+  for (let i = 0; i < 60; i++) {
+    const d = new Date(now.getFullYear(), now.getMonth(), now.getDate() + i);
+    const w = schoolWindow(d);
+    if (!w) continue;
+    const t = new Date(d.getTime() + (w.s - r.before * 60) * 1000);
+    if (t > now) return t;
+  }
+  return null;
+}
+function shouldRest(now) {
+  const r = rest();
+  if (T.running || S.exam || proj.peer) return false;            // mai durante timer, verifica o proiezione
+  if (restForce) return true;
+  if (!r.on || Date.now() < restWakeUntil) return false;
+  const secs = now.getHours() * 3600 + now.getMinutes() * 60 + now.getSeconds();
+  const w = schoolWindow(now);
+  return !(w && secs >= w.s - r.before * 60 && secs < w.e + r.after * 60);
+}
+function restTick(now) {
+  const on = shouldRest(now);
+  if (on !== resting) setResting(on);
+  if (resting) {
+    const c = document.querySelector('#rest-clock'); if (c) c.textContent = `${pad(now.getHours())}:${pad(now.getMinutes())}`;
+    if (now.getSeconds() === 0) {            // si sposta piano: nessun segno fisso sullo schermo
+      const box = document.querySelector('#rest .rest-box');
+      if (box) box.style.transform = `translate(${(Math.random() * 40 - 20).toFixed(1)}vw,${(Math.random() * 40 - 20).toFixed(1)}vh)`;
+    }
+  }
+}
+function setResting(on) {
+  resting = on;
+  document.body.classList.toggle('resting', on);
+  document.querySelector('#rest')?.remove();
+  const wake = on ? nextWake(new Date()) : null;
+  if (on) {
+    const ov = document.createElement('div');
+    ov.id = 'rest';
+    ov.innerHTML = `<div class="rest-box"><div id="rest-clock"></div><div class="rest-msg">Lavagna a riposo${wake ? ` · si riaccende ${esc(wake.toLocaleString('it-IT', {weekday: 'long', hour: '2-digit', minute: '2-digit'}))}` : ''}<br>Tocca per riaccendere</div></div>`;
+    ov.addEventListener('pointerdown', e => { e.preventDefault(); restForce = false; restWakeUntil = Date.now() + 30 * 60e3; setResting(false); });
+    document.body.appendChild(ov);
+    document.querySelectorAll('video').forEach(v => { try { v.pause(); } catch {} });
+  } else {
+    document.querySelectorAll('video.bg-video').forEach(v => v.play().catch(() => {}));
+  }
+  try { BRIDGE?.setRest?.(on, wake ? wake.getTime() : 0); } catch {}
+  restTick(new Date());
+}
+// L'app chiama questa funzione quando la sveglia del mattino riaccende lo schermo.
+window.lavagnaWake = () => { restForce = false; if (!shouldRest(new Date())) setResting(false); };
+
+/* ---------- Proietta: schermo del PC o fotocamera del telefono via WebRTC ---------- */
+// Segnalazione con Supabase Realtime (canale «proietta-CODICE»); il video va diretto
+// dal dispositivo alla lavagna. La lavagna mostra un codice e accetta ogni richiesta.
+const proj = {code: '', ch: null, pc: null, peer: null, pending: null, el: null};
+const PJ_ICE = [{urls: ['stun:stun.l.google.com:19302', 'stun:stun1.l.google.com:19302']}];
+function projHTML() {
+  return `<div class="pj" id="pj"><div class="pj-wait" id="pj-wait">
+    <div class="pj-qr" id="pj-qr"></div>
+    <div class="pj-info"><div class="eyebrow">Dal PC o dal telefono apri</div><div class="pj-url">5ahub.it/proietta</div>
+      <div class="eyebrow" style="margin-top:1.2em">e inserisci il codice</div><div class="pj-code" id="pj-code">······</div>
+      <p class="muted" id="pj-status">Collegamento…</p>
+      <p class="hint">PC: condividi lo schermo, una finestra o una scheda (anche con l'audio). Telefono: mostra la fotocamera, ad esempio per proiettare un quaderno. Funziona meglio se il dispositivo è sulla stessa rete Wi-Fi della lavagna. Con il cavo HDMI, invece, scegli l'ingresso HDMI dal menu della lavagna.</p></div></div>
+    <div class="pj-ask" id="pj-ask" hidden></div>
+    <div class="pj-live" id="pj-live" hidden><video id="pj-video" autoplay playsinline muted></video>
+      <div class="pj-ctrl"><button class="btn icon" data-act="pj-audio" title="Audio">${icon('muted', 22)}</button><button class="btn icon" data-act="pj-full" title="Schermo intero">${icon('full', 22)}</button><button class="btn small" data-act="pj-stop">Interrompi</button></div></div></div>`;
+}
+function projStatus(t, err) { const el = document.querySelector('#pj-status'); if (el) { el.textContent = t; el.classList.toggle('err', !!err); } }
+function projSend(m) { try { proj.ch?.send({type: 'broadcast', event: 'sig', payload: {...m, from: 'board'}}); } catch {} }
+function projMount() {
+  if (!db) { projStatus('Serve la connessione al database (config.js).', true); return null; }
+  proj.code = String(100000 + randInt(900000));
+  document.querySelector('#pj-code').textContent = proj.code.replace(/(\d{3})(\d{3})/, '$1 $2');
+  const link = new URL('proietta.html?c=' + proj.code, location.href).href;
+  qrSVG(link).then(svg => { const q = document.querySelector('#pj-qr'); if (q) q.innerHTML = svg; }).catch(() => {});
+  proj.ch = db.channel('proietta-' + proj.code, {config: {broadcast: {self: false, ack: false}}});
+  proj.ch.on('broadcast', {event: 'sig'}, ({payload}) => { try { projSignal(payload || {}); } catch (e) { reportError('proietta', e.message, e.stack); } })
+    .subscribe(st => { if (st === 'SUBSCRIBED') projStatus('In attesa di un dispositivo…'); else if (st === 'CHANNEL_ERROR' || st === 'TIMED_OUT') projStatus('Collegamento non riuscito: controlla la connessione.', true); });
+  return () => { projStop(true); try { db.removeChannel(proj.ch); } catch {} proj.ch = null; document.body.classList.remove('pj-full'); };
+}
+async function projSignal(m) {
+  if (!m.from || m.from === 'board' || (m.to && m.to !== 'board')) return;
+  if (m.t === 'hello') {
+    if (proj.peer && proj.peer !== m.from) return projSend({t: 'busy', to: m.from});
+    if (proj.peer === m.from) return;
+    proj.pending = m;
+    const ask = document.querySelector('#pj-ask');
+    if (ask) {
+      ask.hidden = false;
+      ask.innerHTML = `<div class="pj-card"><div class="eyebrow">Richiesta di proiezione</div><h2>${esc(String(m.name || 'Un dispositivo').slice(0, 40))}</h2><p class="muted">${m.kind === 'camera' ? 'vuole mostrare la fotocamera' : 'vuole condividere lo schermo'}</p>
+        <div class="row" style="justify-content:center;margin-top:1.2em"><button class="btn primary" data-act="pj-accept">Accetta</button><button class="btn ghost" data-act="pj-reject">Rifiuta</button></div></div>`;
+    }
+    if (resting) { restWakeUntil = Date.now() + 30 * 60e3; setResting(false); }
+  } else if (m.from !== proj.peer) return;
+  else if (m.t === 'offer' && proj.pc) {
+    await proj.pc.setRemoteDescription({type: 'offer', sdp: m.sdp});
+    const ans = await proj.pc.createAnswer();
+    await proj.pc.setLocalDescription(ans);
+    projSend({t: 'answer', to: proj.peer, sdp: ans.sdp});
+  } else if (m.t === 'ice' && proj.pc && m.c) { try { await proj.pc.addIceCandidate(m.c); } catch {} }
+  else if (m.t === 'bye') projStop(false);
+}
+function projAccept() {
+  const m = proj.pending; if (!m) return;
+  proj.pending = null; proj.peer = m.from;
+  document.querySelector('#pj-ask').hidden = true;
+  const pc = proj.pc = new RTCPeerConnection({iceServers: PJ_ICE});
+  pc.onicecandidate = e => { if (e.candidate) projSend({t: 'ice', to: proj.peer, c: e.candidate.toJSON()}); };
+  pc.ontrack = e => {
+    const v = document.querySelector('#pj-video'); if (!v) return;
+    v.srcObject = e.streams[0] || new MediaStream([e.track]);
+    v.play().catch(() => {});
+    document.querySelector('#pj-wait').hidden = true; document.querySelector('#pj-live').hidden = false;
+  };
+  let lost = 0;
+  pc.onconnectionstatechange = () => {
+    const st = pc.connectionState;
+    if (st === 'connected') { clearTimeout(lost); projStatus('Proiezione in corso'); }
+    else if (st === 'failed') { reportError('proietta', 'Connessione WebRTC non riuscita', m.kind || ''); projStop(true); projStatus('Connessione non riuscita: il dispositivo deve essere sulla stessa rete Wi-Fi della lavagna.', true); }
+    else if (st === 'disconnected') { lost = setTimeout(() => { if (pc.connectionState !== 'connected') projStop(true); }, 6000); }
+  };
+  projSend({t: 'accept', to: proj.peer});
+  projStatus('Collegamento in corso…');
+}
+function projReject() { if (proj.pending) projSend({t: 'reject', to: proj.pending.from}); proj.pending = null; const a = document.querySelector('#pj-ask'); if (a) a.hidden = true; }
+function projStop(notify) {
+  if (notify && proj.peer) projSend({t: 'bye', to: proj.peer});
+  try { proj.pc?.close(); } catch {}
+  proj.pc = null; proj.peer = null;
+  const v = document.querySelector('#pj-video'); if (v) v.srcObject = null;
+  const w = document.querySelector('#pj-wait'), l = document.querySelector('#pj-live');
+  if (w) w.hidden = false; if (l) l.hidden = true;
+  document.body.classList.remove('pj-full');
+  projStatus('In attesa di un dispositivo…');
+}
+
 /* ---------- Fluidità: livelli e misura automatica ---------- */
 const PERF_KEY = '5ahub.board.perf';
 const PERF_OPTS = [['auto', 'Automatico'], ['full', 'Massima qualità'], ['light', 'Leggera'], ['min', 'Minima']];
@@ -1154,7 +1401,7 @@ function applyPerf() {
 // Misura 2 secondi di fotogrammi ogni minuto (solo se la pagina è visibile). Se per due
 // misure di fila si scende sotto ~40 fps, gli effetti decorativi si spengono da soli.
 function measureFps() {
-  if (document.visibilityState !== 'visible') return;
+  if (document.visibilityState !== 'visible' || resting) return;
   let frames = 0, start = 0;
   const step = t => {
     if (!start) start = t;

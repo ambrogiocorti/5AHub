@@ -3,3 +3,6 @@ verify_jwt = false
 
 [functions.notion-calendar]
 verify_jwt = false
+
+[functions.lavagna-appunti]
+verify_jwt = false

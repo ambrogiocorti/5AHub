@@ -22,7 +22,7 @@ textarea:focus,input:focus,select:focus{border-color:var(--aqua);outline:0}
 .rail-brand{display:grid;place-items:center;margin-bottom:clamp(4px,1vh,14px)}
 .rail-brand span{width:clamp(48px,3.6vw,70px);height:clamp(48px,3.6vw,70px);display:grid;place-items:center;border-radius:18px;background:#eaf2ff;color:#163053;font:800 clamp(18px,1.3vw,26px) var(--head);letter-spacing:-1px;position:relative}
 .rail-brand span:after{content:'';width:9px;height:9px;border-radius:99px;background:#28c6b4;position:absolute;top:9px;right:8px}
-.rail-btn{text-decoration:none;display:flex;flex-direction:column;align-items:center;gap:4px;padding:clamp(5px,.85vh,14px) 4px;border-radius:18px;color:var(--soft);font-weight:700;font-size:clamp(11px,.72vw,15px);text-align:center;border:2px solid transparent;transition:background .15s,color .15s}
+.rail-btn{text-decoration:none;display:flex;flex-direction:column;align-items:center;gap:4px;padding:clamp(4px,.6vh,14px) 4px;border-radius:18px;color:var(--soft);font-weight:700;font-size:clamp(11px,.72vw,15px);text-align:center;border:2px solid transparent;transition:background .15s,color .15s}
 .rail-btn svg{width:clamp(24px,min(1.8vw,3.4vh),36px);height:clamp(24px,min(1.8vw,3.4vh),36px)}
 .rail-btn:hover{background:#12233b;color:#fff}
 .rail-btn.on{background:#1b3352;border-color:#2c4c72;color:#fff}
@@ -333,8 +333,47 @@ body.perf-min .decor{display:none}
 .wb-size.on{background:var(--panel-2);box-shadow:inset 0 0 0 2px var(--aqua)}
 .wb-size.on i{background:#fff}
 .wb-pn{min-width:54px;text-align:center;font:800 18px var(--head);color:#fff}
-body[data-view=disegna] .decor{display:none}
+body[data-view=disegna] .decor,body[data-view=proietta] .decor{display:none}
 body[data-view=disegna]{overscroll-behavior:none}
 body.wb-full .rail,body.wb-full .stage>.topline{display:none}
 body.wb-full .stage>.view{padding:8px}
 body.wb-full .board{grid-template-columns:minmax(0,1fr)}
+
+/* ---------- Riposo ---------- */
+#rest{position:fixed;inset:0;z-index:100;background:#000;display:grid;place-items:center;cursor:pointer;touch-action:none}
+#rest .rest-box{text-align:center;color:#3b4a5e;transition:transform 2s ease}
+#rest-clock{font:800 clamp(60px,8vw,140px)/1 var(--head);letter-spacing:-2px;color:#4a5b72}
+.rest-msg{margin-top:14px;font:600 clamp(14px,1.1vw,20px)/1.5 var(--body)}
+body.resting .decor,body.resting .bg-video{display:none}
+.upd-pill{background:var(--aqua);color:#06251f;border:0;font-weight:800}
+
+/* ---------- Proietta ---------- */
+.pj{height:100%;position:relative}
+.pj-wait{height:100%;display:flex;align-items:center;justify-content:center;gap:clamp(28px,4vw,80px);flex-wrap:wrap}
+.pj-qr{width:clamp(200px,20vw,340px);aspect-ratio:1;border-radius:24px;background:#fff;padding:10px}
+.pj-qr svg{width:100%;height:100%;display:block}
+.pj-info{max-width:640px}
+.pj-url{font:800 clamp(30px,3vw,56px)/1.1 var(--head);color:#fff}
+.pj-code{font:800 clamp(56px,6vw,110px)/1 var(--head);letter-spacing:.06em;color:var(--aqua);font-variant-numeric:tabular-nums}
+.pj-info .err{color:#ff8a8a}
+.pj-ask{position:absolute;inset:0;display:grid;place-items:center;background:rgba(4,10,20,.7);z-index:5}
+.pj-card{background:var(--panel);border:1px solid var(--line);border-radius:28px;padding:32px 44px;text-align:center;min-width:420px}
+.pj-card h2{font-size:clamp(28px,2.4vw,44px);margin:.2em 0}
+.pj-live{position:absolute;inset:0;background:#000;border-radius:18px;overflow:hidden}
+.pj-live video{width:100%;height:100%;object-fit:contain;display:block}
+.pj-ctrl{position:absolute;right:14px;bottom:14px;display:flex;gap:8px;opacity:.55;transition:opacity .2s}
+.pj-ctrl:hover,.pj-ctrl:active{opacity:1}
+body.pj-full .rail,body.pj-full .stage>.topline{display:none}
+body.pj-full .board{grid-template-columns:minmax(0,1fr)}
+body.pj-full .stage>.view{padding:0}
+body.pj-full .pj-live{border-radius:0}
+.wb-pic{position:absolute;pointer-events:none;user-select:none;-webkit-user-drag:none;box-shadow:0 2px 14px rgba(0,0,0,.18)}
+.wb{position:relative}
+.wb-modal{position:absolute;inset:0;z-index:20;display:grid;place-items:center;background:rgba(4,10,20,.72);border-radius:18px}
+.wb-mcard{background:var(--panel);border:1px solid var(--line);border-radius:26px;padding:30px 40px;max-width:min(900px,92%);text-align:left}
+.wb-mcard h2{margin:.2em 0 .3em}
+.wb-mcard .btn{margin-top:1em}
+.wb-qrbox{display:flex;gap:32px;align-items:center}
+.wb-qr{width:clamp(220px,22vw,360px);aspect-ratio:1;background:#fff;border-radius:20px;padding:10px;flex:none}
+.wb-qr svg{width:100%;height:100%;display:block}
+[hidden]{display:none!important}

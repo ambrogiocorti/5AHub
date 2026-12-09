@@ -1,7 +1,9 @@
 package it.fiveahub.lavagna;
 
 import android.app.Activity;
+import android.app.AlarmManager;
 import android.app.AlertDialog;
+import android.app.PendingIntent;
 import android.content.ComponentName;
 import android.content.Context;
 import android.content.DialogInterface;
@@ -21,6 +23,7 @@ import android.webkit.JavascriptInterface;
 import android.view.View;
 import android.view.Window;
 import android.view.WindowManager;
+import android.webkit.ValueCallback;
 import android.webkit.WebChromeClient;
 import android.webkit.WebResourceError;
 import android.webkit.WebResourceRequest;
@@ -49,14 +52,41 @@ public class MainActivity extends Activity {
     private static final String HOST = "5ahub.it";
     private static final String START = "https://5ahub.it/lavagna.html";
 
+    static final int VERSION_CODE = 7;
+    private static final int PICK_FILE = 41;
+
     private WebView web;
+    private ValueCallback<Uri[]> fileCb;
+
+    /** Annota un problema dell'app: la pagina lo invia al registro errori (Supabase) appena può. */
+    static void logCrash(Context c, String msg) {
+        try {
+            SharedPreferences p = prefs(c);
+            JSONArray a = new JSONArray(p.getString("crashes", "[]"));
+            a.put(new JSONObject().put("at", System.currentTimeMillis()).put("message", msg.length() > 1500 ? msg.substring(0, 1500) : msg));
+            while (a.length() > 20) a.remove(0);
+            p.edit().putString("crashes", a.toString()).commit();
+        } catch (Exception ignored) { }
+    }
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        final Thread.UncaughtExceptionHandler prev = Thread.getDefaultUncaughtExceptionHandler();
+        Thread.setDefaultUncaughtExceptionHandler(new Thread.UncaughtExceptionHandler() {
+            @Override public void uncaughtException(Thread t, Throwable e) {
+                StringBuilder b = new StringBuilder("Crash app: ").append(e);
+                for (StackTraceElement el : e.getStackTrace()) { b.append("\n at ").append(el); if (b.length() > 1200) break; }
+                logCrash(MainActivity.this, b.toString());
+                if (prev != null) prev.uncaughtException(t, e);
+            }
+        });
         requestWindowFeature(Window.FEATURE_NO_TITLE);
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON
-                | WindowManager.LayoutParams.FLAG_FULLSCREEN);
+                | WindowManager.LayoutParams.FLAG_FULLSCREEN
+                | WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON      // la sveglia del mattino riaccende lo schermo
+                | WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED
+                | WindowManager.LayoutParams.FLAG_DISMISS_KEYGUARD);
 
         web = new WebView(this);
         web.setBackgroundColor(0xFF0B1729);
@@ -68,7 +98,7 @@ public class MainActivity extends Activity {
         s.setCacheMode(WebSettings.LOAD_DEFAULT);
         s.setTextZoom(100);
         s.setAllowFileAccess(false);
-        s.setUserAgentString(s.getUserAgentString() + " 5AHubLavagna/1.5");
+        s.setUserAgentString(s.getUserAgentString() + " 5AHubLavagna/1.6");
 
         web.setWebViewClient(new WebViewClient() {
             @Override
@@ -92,7 +122,25 @@ public class MainActivity extends Activity {
             }
         });
 
-        web.setWebChromeClient(new WebChromeClient());
+        web.setWebChromeClient(new WebChromeClient() {
+            // Disegna → «Importa»: scelta di foto e PDF dalla lavagna o da una chiavetta.
+            @Override
+            public boolean onShowFileChooser(WebView v, ValueCallback<Uri[]> cb, FileChooserParams params) {
+                if (fileCb != null) fileCb.onReceiveValue(null);
+                fileCb = cb;
+                try {
+                    Intent i = new Intent(Intent.ACTION_GET_CONTENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*");
+                    String[] types = params.getAcceptTypes();
+                    if (types != null && types.length > 0 && types[0].length() > 0) {
+                        java.util.ArrayList<String> mt = new java.util.ArrayList<String>();
+                        for (String t : types) for (String x : t.split(",")) { x = x.trim(); if (x.contains("/")) mt.add(x); }
+                        if (!mt.isEmpty()) i.putExtra(Intent.EXTRA_MIME_TYPES, mt.toArray(new String[0]));
+                    }
+                    startActivityForResult(Intent.createChooser(i, "Scegli un file"), PICK_FILE);
+                } catch (Exception e) { fileCb = null; return false; }
+                return true;
+            }
+        });
         // Funzioni dell'app per la pagina della lavagna (solo 5ahub.it viene caricato in questa WebView).
         web.addJavascriptInterface(new Bridge(), "Lavagna5A");
 
@@ -101,6 +149,46 @@ public class MainActivity extends Activity {
             web.loadUrl(START);
         }
         askAutostart();
+    }
+
+    @Override
+    protected void onActivityResult(int req, int res, Intent data) {
+        if (req == PICK_FILE && fileCb != null) {
+            Uri[] r = null;
+            if (res == RESULT_OK && data != null) {
+                if (data.getClipData() != null) {
+                    r = new Uri[data.getClipData().getItemCount()];
+                    for (int i = 0; i < r.length; i++) r[i] = data.getClipData().getItemAt(i).getUri();
+                } else if (data.getData() != null) r = new Uri[]{data.getData()};
+            }
+            fileCb.onReceiveValue(r);
+            fileCb = null;
+            return;
+        }
+        super.onActivityResult(req, res, data);
+    }
+
+    @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        if (intent != null && intent.getBooleanExtra("wake", false) && web != null)
+            web.evaluateJavascript("window.lavagnaWake && window.lavagnaWake()", null);
+    }
+
+    /** Riposo: schermo al minimo e niente «sempre acceso»; sveglia programmata per il mattino. */
+    void setRest(boolean on, long wakeAt) {
+        WindowManager.LayoutParams lp = getWindow().getAttributes();
+        lp.screenBrightness = on ? 0.01f : WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE;
+        getWindow().setAttributes(lp);
+        if (on) getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        else getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        AlarmManager am = (AlarmManager) getSystemService(ALARM_SERVICE);
+        PendingIntent pi = PendingIntent.getBroadcast(this, 11, new Intent(this, WakeReceiver.class),
+                PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+        if (on && wakeAt > System.currentTimeMillis()) {
+            if (Build.VERSION.SDK_INT >= 23) am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, wakeAt, pi);
+            else am.set(AlarmManager.RTC_WAKEUP, wakeAt, pi);
+        } else if (!on) am.cancel(pi);
     }
 
     static SharedPreferences prefs(Context c) { return c.getSharedPreferences("lavagna", MODE_PRIVATE); }
@@ -212,7 +300,7 @@ public class MainActivity extends Activity {
                         .put("home", isHome())
                         .put("android", Build.VERSION.RELEASE).put("sdk", Build.VERSION.SDK_INT)
                         .put("device", Build.MANUFACTURER + " " + Build.MODEL)
-                        .put("version", "1.5").toString();
+                        .put("version", "1.6").toString();
             } catch (Exception e) { return "{}"; }
         }
         @JavascriptInterface public void setAutostart(boolean on) { prefs(MainActivity.this).edit().putBoolean("autostart", on).apply(); }
@@ -223,6 +311,19 @@ public class MainActivity extends Activity {
             } });
         }
         @JavascriptInterface public String listApps() { return appsJson(); }
+        @JavascriptInterface public int appVersion() { return VERSION_CODE; }
+        @JavascriptInterface public void installUpdate(final String url) {
+            runOnUiThread(new Runnable() { @Override public void run() { Updater.install(MainActivity.this, url); } });
+        }
+        @JavascriptInterface public String takeCrashes() {
+            SharedPreferences p = prefs(MainActivity.this);
+            String v = p.getString("crashes", "[]");
+            p.edit().remove("crashes").apply();
+            return v;
+        }
+        @JavascriptInterface public void setRest(final boolean on, final double wakeAt) {
+            runOnUiThread(new Runnable() { @Override public void run() { MainActivity.this.setRest(on, (long) wakeAt); } });
+        }
         @JavascriptInterface public void launchApp(final String pkg, final String cls) {
             runOnUiThread(new Runnable() { @Override public void run() {
                 try {

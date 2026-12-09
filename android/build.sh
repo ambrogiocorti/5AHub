@@ -2,6 +2,7 @@
 # Compila l'APK (targetSdk 34: Android 15+ rifiuta le app con target < 24) della Lavagna 5A senza Gradle, con gli strumenti Android di Ubuntu:
 #   sudo apt install android-sdk-build-tools android-sdk-platform-23 dalvik-exchange apksigner zipalign
 # Uso: ./build.sh [keystore]   (senza keystore ne crea uno in ~/.5ahub-lavagna.keystore)
+# PUBBLICO=1 ./build.sh → APK senza elenco studenti, da pubblicare in site/app/ per l'aggiornamento automatico.
 set -euo pipefail
 cd "$(dirname "$0")"
 SDK=/usr/lib/android-sdk
@@ -11,7 +12,7 @@ PASS=${KS_PASS:-lavagna5a}
 rm -rf build && mkdir -p build/gen build/obj
 # Elenco studenti: android/studenti.txt (un nome per riga) resta fuori da GitHub e finisce solo nell'APK.
 ASSETS=()
-if [ -f studenti.txt ]; then mkdir -p build/assets && cp studenti.txt build/assets/ && ASSETS=(-A build/assets); fi
+if [ -f studenti.txt ] && [ -z "${PUBBLICO:-}" ]; then mkdir -p build/assets && cp studenti.txt build/assets/ && ASSETS=(-A build/assets); fi
 aapt package -f -0 arsc -m -J build/gen -M AndroidManifest.xml -S res "${ASSETS[@]}" -I "$JAR" -F build/unaligned.apk
 javac -nowarn -Xlint:-options -source 8 -target 8 -encoding UTF-8 -bootclasspath "$JAR" -d build/obj \
   $(find src build/gen -name '*.java')

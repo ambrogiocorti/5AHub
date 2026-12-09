@@ -48,7 +48,7 @@ const paths={
  mail:'<rect x="2" y="4" width="20" height="16" rx="2"/><path d="m2 6 10 7L22 6"/>',
  bell:'<path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9M10 21h4"/>',
  install:'<path d="M12 3v12m-4-4 4 4 4-4M5 18v3h14v-3"/>',
- settings:'<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.9l.1.1-1.9 1.9-.1-.1a1.7 1.7 0 0 0-1.9-.3l-1.1.5V21h-2.7v-2.1l-1.1-.5a1.7 1.7 0 0 0-1.9.3l-.1.1-1.9-1.9.1-.1A1.7 1.7 0 0 0 7.5 15L7 14H5v-4h2l.5-1a1.7 1.7 0 0 0-.3-1.9l-.1-.1L9 5.1l.1.1A1.7 1.7 0 0 0 11 5.5l1-.5V3h3v2l1 .5a1.7 1.7 0 0 0 1.9-.3l.1-.1L20 7l-.1.1A1.7 1.7 0 0 0 19.5 9l.5 1h2v4h-2l-.6 1Z"/>'
+ settings:'<path d="M18.98 9.87 L21.35 9.84 L21.35 14.16 L18.98 14.13 L18.45 15.43 L20.14 17.09 L17.09 20.14 L15.43 18.45 L14.13 18.98 L14.16 21.35 L9.84 21.35 L9.87 18.98 L8.57 18.45 L6.91 20.14 L3.86 17.09 L5.55 15.43 L5.02 14.13 L2.65 14.16 L2.65 9.84 L5.02 9.87 L5.55 8.57 L3.86 6.91 L6.91 3.86 L8.57 5.55 L9.87 5.02 L9.84 2.65 L14.16 2.65 L14.13 5.02 L15.43 5.55 L17.09 3.86 L20.14 6.91 L18.45 8.57Z"/><circle cx="12" cy="12" r="3"/>'
 };
 const icon=(name,size=19)=>`<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${paths[name]||paths.info}</svg>`;
 const esc=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));

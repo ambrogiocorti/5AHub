@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="it">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#0b1729">
+  <meta name="description" content="Proietta sulla lavagna della 5A lo schermo del computer o la fotocamera del telefono, senza cavi.">
+  <title>Proietta sulla lavagna · 5AHub</title>
+  <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@600;700;800&display=swap" rel="stylesheet">
+  <style>
+    :root{--bg:#0b1729;--panel:#13243d;--line:#22395a;--soft:#a9bbd3;--aqua:#3dd4c2;--head:'Manrope',system-ui,sans-serif;--body:'DM Sans',system-ui,sans-serif}
+    *{box-sizing:border-box}
+    body{margin:0;min-height:100vh;min-height:100dvh;background:var(--bg);color:#eaf2ff;font:16px/1.5 var(--body);display:flex;align-items:center;justify-content:center;padding:20px}
+    main{width:min(560px,100%)}
+    h1{font:800 clamp(26px,6vw,38px)/1.1 var(--head);margin:0 0 6px}
+    p{color:var(--soft);margin:.4em 0}
+    .card{background:var(--panel);border:1px solid var(--line);border-radius:24px;padding:22px;margin-top:18px}
+    label{display:block;font:700 13px var(--head);letter-spacing:.06em;text-transform:uppercase;color:var(--soft);margin:0 0 6px}
+    input{width:100%;font:800 30px var(--head);letter-spacing:.18em;text-align:center;padding:12px;border-radius:14px;border:2px solid var(--line);background:#0a1526;color:#fff;outline:none}
+    input:focus{border-color:var(--aqua)}
+    input.name{font:600 18px var(--body);letter-spacing:0;text-align:left}
+    .row{display:flex;gap:10px;flex-wrap:wrap;margin-top:16px}
+    button{flex:1 1 200px;font:800 17px var(--head);padding:16px;border-radius:16px;border:0;background:var(--aqua);color:#06251f;cursor:pointer}
+    button.alt{background:#203856;color:#fff}
+    button:disabled{opacity:.4;cursor:default}
+    #status{margin-top:14px;font-weight:600;color:#fff;min-height:1.5em}
+    #status.err{color:#ff8a8a}
+    video{width:100%;border-radius:16px;background:#000;margin-top:14px;display:none}
+    .live video{display:block}
+    .hint{font-size:14px}
+    a{color:var(--aqua)}
+  </style>
+  <script defer src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.57.4/dist/umd/supabase.js"></script>
+  <script defer src="config.js"></script>
+  <script defer src="assets/proietta.js"></script>
+</head>
+<body>
+<main>
+  <h1>Proietta sulla lavagna</h1>
+  <p>Mostra sulla lavagna della 5A lo schermo del computer o la fotocamera del telefono, senza cavi.</p>
+  <div class="card">
+    <label for="code">Codice mostrato sulla lavagna (scheda «Proietta»)</label>
+    <input id="code" inputmode="numeric" autocomplete="off" maxlength="7" placeholder="000 000">
+    <label for="name" style="margin-top:14px">Il tuo nome (lo vede la lavagna)</label>
+    <input id="name" class="name" maxlength="40" autocomplete="name" placeholder="Es. Prof. Rossi">
+    <div class="row">
+      <button id="screen">Condividi lo schermo</button>
+      <button id="camera" class="alt">Usa la fotocamera</button>
+    </div>
+    <div id="status" role="status"></div>
+    <video id="preview" autoplay playsinline muted></video>
+    <div class="row" id="live-ctrl" hidden>
+      <button id="flip" class="alt" hidden>Cambia fotocamera</button>
+      <button id="stop" class="alt">Interrompi</button>
+    </div>
+  </div>
+  <p class="hint">Funziona da qualsiasi rete, anche con i dati del telefono. La lavagna chiede sempre di accettare la proiezione. Con il cavo HDMI, invece, scegli l'ingresso HDMI dal menu della lavagna.</p>
+  <p class="hint"><a href="./">← Torna a 5AHub</a></p>
+</main>
+</body>
+</html>

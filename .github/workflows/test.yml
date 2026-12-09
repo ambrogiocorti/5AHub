@@ -26,6 +26,7 @@ jobs:
           node --check site/sw.js
           node --check site/assets/lavagna.js
           node --check site/assets/disegna.js
+          node --check site/assets/proietta.js
           node --check site/assets/libri.js
           node -e "JSON.parse(require('fs').readFileSync('site/assets/sfondi/sfondi.json','utf8'))"
       - name: Test Google Calendar parser

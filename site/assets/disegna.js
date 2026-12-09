@@ -9,7 +9,9 @@
    - salvataggio nel dispositivo (IndexedDB) ritardato e mai durante il tratto.
    Funzioni: penna con pressione, evidenziatore, gomma, gomma per tratti, linee, frecce,
    rettangoli, cerchi, 8 colori, 4 spessori, 5 sfondi, pagine, annulla/ripeti,
-   palmo = gomma, dita ignorate mentre si scrive con la penna, più persone insieme.
+   palmo = gomma, dita ignorate mentre si scrive con la penna, più persone insieme,
+   foto e PDF come sfondo da annotare (una pagina per ogni pagina del PDF),
+   appunti in PDF con QR code da scaricare col telefono.
    Uso: Disegna.mount(elemento) → funzione per smontare. */
 (() => {
 'use strict';
@@ -27,7 +29,9 @@ const TOOLS = [['pen', 'Penna'], ['hl', 'Evidenz.'], ['er', 'Gomma'], ['ers', 'T
 const SHAPE = new Set(['line', 'arrow', 'rect', 'ell']);
 const PALM_PX = 46;                                  // contatto più largo (px CSS) = palmo → gomma
 const PREFS_KEY = '5ahub.disegna.prefs';
-const DB_NAME = 'lavagna5a-disegna2', STORE = 'doc', DOC_KEY = 'main';
+const DB_NAME = 'lavagna5a-disegna2', STORE = 'doc', IMGS = 'img', DOC_KEY = 'main';
+const PDFJS = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/';
+const JSPDF = 'https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js';
 
 const I = {
   pen: '<path d="M4 20l4-1 11-11a2.1 2.1 0 0 0-3-3L5 16l-1 4Z"/><path d="M14 6l3 3"/>',
@@ -43,7 +47,9 @@ const I = {
   full: '<path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/>', shrink: '<path d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5"/>',
   prev: '<path d="m15 18-6-6 6-6"/>', next: '<path d="m9 18 6-6-6-6"/>', plus: '<path d="M12 5v14M5 12h14"/>',
   delpage: '<rect x="5" y="3" width="14" height="18" rx="2"/><path d="m9.5 10 5 5m0-5-5 5"/>',
-  save: '<path d="M12 3v12m0 0-4-4m4 4 4-4"/><path d="M5 21h14"/>'
+  save: '<path d="M12 3v12m0 0-4-4m4 4 4-4"/><path d="M5 21h14"/>',
+  imp: '<rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="2"/><path d="m21 16-5-5-9 9"/>',
+  qr: '<rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><path d="M14 14h3v3h-3zM20 14v.01M14 20h.01M17 20h4v-3"/>'
 };
 const ic = (n, s = 26) => `<svg viewBox="0 0 24 24" width="${s}" height="${s}" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${I[n]}</svg>`;
 
@@ -60,8 +66,8 @@ let dbp = null;
 function idb() {
   if (!dbp) dbp = new Promise((res, rej) => {
     try {
-      const r = indexedDB.open(DB_NAME, 1);
-      r.onupgradeneeded = () => r.result.createObjectStore(STORE);
+      const r = indexedDB.open(DB_NAME, 2);
+      r.onupgradeneeded = () => { const d = r.result; if (!d.objectStoreNames.contains(STORE)) d.createObjectStore(STORE); if (!d.objectStoreNames.contains(IMGS)) d.createObjectStore(IMGS); };
       r.onsuccess = () => res(r.result);
       r.onerror = () => rej(r.error);
       r.onblocked = () => rej(new Error('blocked'));
@@ -74,10 +80,40 @@ async function loadDoc() {
   try {
     const db = await withTimeout(idb(), 2000);
     const v = await withTimeout(new Promise((res, rej) => { const q = db.transaction(STORE).objectStore(STORE).get(DOC_KEY); q.onsuccess = () => res(q.result); q.onerror = () => rej(q.error); }), 2000);
-    if (v && Array.isArray(v.pages) && v.pages.length) return {page: Math.min(v.page | 0, v.pages.length - 1), pages: v.pages.map(p => ({bg: BGS[p.bg] ? p.bg : 'white', items: Array.isArray(p.items) ? p.items : []}))};
+    if (v && Array.isArray(v.pages) && v.pages.length) {
+      const d = {page: Math.min(v.page | 0, v.pages.length - 1), pages: v.pages.map(p => ({bg: BGS[p.bg] ? p.bg : 'white', items: Array.isArray(p.items) ? p.items : [], ...(p.img && p.img.key ? {img: p.img} : {})}))};
+      pruneImages(db, d);
+      return d;
+    }
   } catch (e) { console.warn('Disegna: salvataggio non disponibile, si lavora in memoria', e); }
   return {page: 0, pages: [newPage('white')]};
 }
+// Immagini (foto e pagine di PDF) salvate a parte come Blob; si eliminano quelle non più usate.
+function pruneImages(db, d) {
+  try {
+    const used = new Set(d.pages.map(p => p.img?.key).filter(Boolean));
+    const st = db.transaction(IMGS, 'readwrite').objectStore(IMGS), q = st.getAllKeys();
+    q.onsuccess = () => q.result.forEach(k => { if (!used.has(k)) st.delete(k); });
+  } catch {}
+}
+const imgUrls = new Map();
+async function putImage(blob) {
+  const key = 'i' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+  imgUrls.set(key, URL.createObjectURL(blob));
+  try { const db = await withTimeout(idb(), 2000); db.transaction(IMGS, 'readwrite').objectStore(IMGS).put(blob, key); } catch {}
+  return key;
+}
+async function imageUrl(key) {
+  if (imgUrls.has(key)) return imgUrls.get(key);
+  try {
+    const db = await withTimeout(idb(), 2000);
+    const b = await withTimeout(new Promise((res, rej) => { const q = db.transaction(IMGS).objectStore(IMGS).get(key); q.onsuccess = () => res(q.result); q.onerror = () => rej(q.error); }), 3000);
+    if (b) { const u = URL.createObjectURL(b); imgUrls.set(key, u); return u; }
+  } catch {}
+  return '';
+}
+const loadImg = src => new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = () => rej(Error('Immagine non leggibile')); i.src = src; });
+const canvasBlob = (c, q = .86) => new Promise(res => c.toBlob(res, 'image/jpeg', q));
 let saveTimer = 0;
 function scheduleSave(now) {
   clearTimeout(saveTimer);
@@ -180,12 +216,14 @@ function segDist(px, py, ax, ay, bx, by) {
 /* ---------- Annulla / ripeti ---------- */
 function pushOp(op) { undoStack.push(op); if (undoStack.length > 300) undoStack.shift(); redoStack.length = 0; }
 function applyOp(op, undo) {
+  if (op.k === 'multi') { (undo ? [...op.ops].reverse() : op.ops).forEach(o => applyOp(o, undo)); return; }
   const pg = doc.pages[op.pg];
   if (!pg && op.k !== 'addpage' && op.k !== 'delpage') return;
   if (op.k === 'add') { if (undo) { const i = pg.items.lastIndexOf(op.item); if (i >= 0) pg.items.splice(i, 1); } else pg.items.push(op.item); }
   else if (op.k === 'rem') { if (undo) [...op.list].sort((a, b) => a[0] - b[0]).forEach(([i, it]) => pg.items.splice(Math.min(i, pg.items.length), 0, it)); else op.list.forEach(([, it]) => { const i = pg.items.indexOf(it); if (i >= 0) pg.items.splice(i, 1); }); }
   else if (op.k === 'clr') pg.items = undo ? op.items.slice() : [];
   else if (op.k === 'bg') pg.bg = undo ? op.from : op.to;
+  else if (op.k === 'img') { const v = undo ? op.from : op.to; if (v) pg.img = v; else delete pg.img; }
   else if (op.k === 'addpage') { if (undo) doc.pages.splice(op.pg, 1); else doc.pages.splice(op.pg, 0, op.page); }
   else if (op.k === 'delpage') { if (undo) doc.pages.splice(op.pg, 0, op.page); else doc.pages.splice(op.pg, 1); if (!doc.pages.length) doc.pages.push(newPage()); }
   doc.page = Math.max(0, Math.min(op.k === 'delpage' && !undo ? op.pg - 1 : op.pg, doc.pages.length - 1));
@@ -211,6 +249,8 @@ function barHTML(full) {
       <button class="wb-btn" data-wb="next" ${doc.page < doc.pages.length - 1 ? '' : 'disabled'} aria-label="Pagina successiva">${ic('next')}</button>
       <button class="wb-btn" data-wb="add" title="Nuova pagina">${ic('plus')}<span>Pagina</span></button>
       ${doc.pages.length > 1 ? `<button class="wb-btn" data-wb="delpage" title="Elimina questa pagina">${ic('delpage')}<span>Elimina</span></button>` : ''}
+      <button class="wb-btn" data-wb="import" title="Apri una foto o un PDF per scriverci sopra">${ic('imp')}<span>Importa</span></button>
+      <button class="wb-btn" data-wb="notes" title="Appunti in PDF con QR code">${ic('qr')}<span>Appunti</span></button>
       ${window.Lavagna5A ? '' : `<button class="wb-btn" data-wb="png" title="Scarica la pagina come immagine">${ic('save')}<span>Salva</span></button>`}
       <button class="wb-btn" data-wb="full" title="${full ? 'Esci dallo schermo intero' : 'Schermo intero'}">${ic(full ? 'shrink' : 'full')}<span>${full ? 'Riduci' : 'Intero'}</span></button>
     </div></div>`;
@@ -220,9 +260,11 @@ function mount(root) {
   let stopped = false;
   const offs = [];
   const on = (t, type, fn, o) => { t.addEventListener(type, fn, o); offs.push(() => t.removeEventListener(type, fn, o)); };
-  root.innerHTML = `<div class="wb"><div class="wb-stage" data-bg="white"><canvas class="wb-ink"></canvas><canvas class="wb-live"></canvas><div class="wb-wait">Caricamento…</div></div><div class="wb-barbox"></div></div>`;
+  root.innerHTML = `<div class="wb"><div class="wb-stage" data-bg="white"><img class="wb-pic" alt="" hidden draggable="false"><canvas class="wb-ink"></canvas><canvas class="wb-live"></canvas><div class="wb-wait">Caricamento…</div></div><div class="wb-barbox"></div><input type="file" class="wb-file" accept="image/*,application/pdf,.pdf" hidden><div class="wb-modal" hidden></div></div>`;
   const wb = root.querySelector('.wb'), stage = root.querySelector('.wb-stage'), barbox = root.querySelector('.wb-barbox');
   let ink = stage.querySelector('.wb-ink'), live = stage.querySelector('.wb-live');
+  const pic = stage.querySelector('.wb-pic'), fileIn = root.querySelector('.wb-file'), modal = root.querySelector('.wb-modal');
+  let busy = false;
   let ictx = null, lctx = null, W = 1, H = 1, k = 1, dpr = 1, rect = null, liveRaf = 0, redrawRaf = 0;
   const full = () => document.body.classList.contains('wb-full');
 
@@ -242,8 +284,20 @@ function mount(root) {
     redrawAll();
   }
   const setT = ctx => ctx.setTransform(k * dpr, 0, 0, k * dpr, 0, 0);
+  // Foto/PDF della pagina: un <img> sotto l'inchiostro, nelle stesse coordinate logiche dei tratti.
+  let picKey = '';
+  function placePic() {
+    const im = doc && pageNow().img;
+    if (!im) { pic.hidden = true; picKey = ''; pic.removeAttribute('src'); return; }
+    Object.assign(pic.style, {left: im.x * k + 'px', top: im.y * k + 'px', width: im.w * k + 'px', height: im.h * k + 'px'});
+    if (picKey !== im.key) {
+      picKey = im.key;
+      imageUrl(im.key).then(u => { if (picKey === im.key && u) { pic.src = u; pic.hidden = false; } });
+    } else pic.hidden = !pic.src;
+  }
   function redrawAll() {
     if (!doc || !ictx) return;
+    placePic();
     ictx.setTransform(1, 0, 0, 1, 0, 0); ictx.clearRect(0, 0, ink.width, ink.height); setT(ictx);
     for (const it of pageNow().items) drawItem(ictx, it);
     redrawLive();
@@ -371,7 +425,11 @@ function mount(root) {
   function up(e) { const a = active.get(e.pointerId); if (a) finish(a); }
 
   // Ogni gestore è protetto: se qualcosa va storto la lavagna si ripristina invece di bloccarsi.
-  const safe = fn => e => { if (stopped) return; try { fn(e); } catch (err) { console.error('Disegna', err); recover(); } };
+  const safe = fn => e => {
+    if (stopped) return;
+    try { const r = fn(e); if (r && r.catch) r.catch(err => { console.error('Disegna', err); window.lavagnaReport?.('disegna', err.message, err.stack); }); }
+    catch (err) { console.error('Disegna', err); window.lavagnaReport?.('disegna', err.message, err.stack); recover(); }
+  };
   function recover() {
     for (const a of [...active.values()]) { try { finish(a); } catch { active.delete(a.id); } }
     active.clear();
@@ -406,29 +464,136 @@ function mount(root) {
       if (active.size || doc.pages.length < 2) return;
       const op = {k: 'delpage', pg: doc.page, page: pageNow()}; applyOp(op, false); pushOp(op); redrawAll(); scheduleSave();
     } else if (w === 'png') exportPng();
+    else if (w === 'import') { if (!active.size && !busy) fileIn.click(); return; }
+    else if (w === 'notes') { if (!busy) makeNotes(); return; }
     else if (w === 'full') { document.body.classList.toggle('wb-full'); requestAnimationFrame(size); }
     paintBar();
   }
-  function exportPng() {
-    const c = document.createElement('canvas'); c.width = ink.width; c.height = ink.height;
-    const x = c.getContext('2d'), bg = BGS[pageNow().bg];
-    x.fillStyle = bg.fill; x.fillRect(0, 0, c.width, c.height);
-    const step = 48 * k * dpr;
-    if (pageNow().bg === 'grid' || pageNow().bg === 'lines') {
-      x.strokeStyle = 'rgba(37,99,235,.18)'; x.lineWidth = 1; x.beginPath();
-      for (let y = step; y < c.height; y += step) { x.moveTo(0, y); x.lineTo(c.width, y); }
-      if (pageNow().bg === 'grid') for (let xx = step; xx < c.width; xx += step) { x.moveTo(xx, 0); x.lineTo(xx, c.height); }
+  function showModal(html) { modal.innerHTML = `<div class="wb-mcard">${html}</div>`; modal.hidden = false; }
+  function hideModal() { modal.hidden = true; modal.innerHTML = ''; }
+  on(modal, 'click', e => { if (e.target === modal || e.target.closest('[data-wb-close]')) hideModal(); });
+
+  // Visibile ora (in unità logiche): la foto/il PDF ci entra tutto, con un piccolo margine.
+  function fitBox(w, h) {
+    const VW = LW, VH = H / k, m = 24;
+    const sc = Math.min((VW - 2 * m) / w, (VH - 2 * m) / h);
+    const bw = w * sc, bh = h * sc;
+    return {x: Math.round((VW - bw) / 2), y: Math.round((VH - bh) / 2), w: Math.round(bw), h: Math.round(bh)};
+  }
+  async function shrinkToBlob(src, max = 2200) {
+    const im = await loadImg(src);
+    const sc = Math.min(1, max / Math.max(im.naturalWidth, im.naturalHeight));
+    const c = document.createElement('canvas'); c.width = Math.round(im.naturalWidth * sc); c.height = Math.round(im.naturalHeight * sc);
+    const x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height); x.drawImage(im, 0, 0, c.width, c.height);
+    const b = await canvasBlob(c); c.width = c.height = 1;
+    return {blob: b, w: im.naturalWidth, h: im.naturalHeight};
+  }
+  // Ogni foto/pagina va sulla pagina corrente se è vuota, altrimenti in una pagina nuova subito dopo.
+  function placeImage(key, w, h, ops) {
+    const img = {key, ...fitBox(w, h)};
+    const cur = pageNow();
+    if (!cur.items.length && !cur.img) { const op = {k: 'img', pg: doc.page, from: null, to: img}; applyOp(op, false); ops.push(op); }
+    else { const op = {k: 'addpage', pg: doc.page + 1, page: {bg: 'white', items: [], img}}; applyOp(op, false); ops.push(op); }
+  }
+  on(fileIn, 'change', safe(async () => {
+    const f = fileIn.files && fileIn.files[0]; fileIn.value = '';
+    if (!f) return;
+    busy = true;
+    const ops = [];
+    try {
+      if (/pdf$/i.test(f.type) || /\.pdf$/i.test(f.name)) {
+        showModal('<h2>Apro il PDF…</h2><p class="muted" id="wb-prog">Preparazione</p>');
+        await window.lavagnaLoadScript(PDFJS + 'pdf.min.js');
+        window.pdfjsLib.GlobalWorkerOptions.workerSrc = PDFJS + 'pdf.worker.min.js';
+        const pdf = await window.pdfjsLib.getDocument({data: new Uint8Array(await f.arrayBuffer())}).promise;
+        const n = Math.min(pdf.numPages, 40);
+        for (let i = 1; i <= n; i++) {
+          const prog = modal.querySelector('#wb-prog'); if (prog) prog.textContent = `Pagina ${i} di ${n}${pdf.numPages > 40 ? ' (massimo 40)' : ''}`;
+          const pgp = await pdf.getPage(i), vp0 = pgp.getViewport({scale: 1});
+          const sc = Math.min(3, 2000 / Math.max(vp0.width, vp0.height)), vp = pgp.getViewport({scale: sc});
+          const c = document.createElement('canvas'); c.width = Math.round(vp.width); c.height = Math.round(vp.height);
+          const x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height);
+          await pgp.render({canvasContext: x, viewport: vp}).promise;
+          const b = await canvasBlob(c); c.width = c.height = 1; pgp.cleanup();
+          placeImage(await putImage(b), vp0.width, vp0.height, ops);
+          redrawAll(); paintBar();
+        }
+        pdf.destroy();
+      } else if (/^image\//.test(f.type)) {
+        showModal('<h2>Apro la foto…</h2>');
+        const url = URL.createObjectURL(f);
+        try { const r = await shrinkToBlob(url); placeImage(await putImage(r.blob), r.w, r.h, ops); } finally { URL.revokeObjectURL(url); }
+      } else throw Error('Scegli una foto o un PDF.');
+      hideModal();
+    } catch (e) {
+      showModal(`<h2>Non riesco ad aprire il file</h2><p class="muted">${String(e.message || e).replace(/[<&]/g, '')}</p><button class="btn" data-wb-close>Chiudi</button>`);
+    } finally {
+      if (ops.length) { pushOp({k: 'multi', ops}); scheduleSave(); }
+      busy = false; redrawAll(); paintBar();
+    }
+  }));
+
+  // Una pagina come immagine: sfondo + foto/PDF + inchiostro (la gomma non buca lo sfondo).
+  async function renderPage(page, outW, logicalH) {
+    const s = outW / LW, outH = Math.round(logicalH * s);
+    const c = document.createElement('canvas'); c.width = outW; c.height = outH;
+    const x = c.getContext('2d'), bg = BGS[page.bg] || BGS.white;
+    x.fillStyle = bg.fill; x.fillRect(0, 0, outW, outH);
+    if (page.bg === 'grid' || page.bg === 'lines') {
+      const step = 48 * s; x.strokeStyle = 'rgba(37,99,235,.18)'; x.lineWidth = 1; x.beginPath();
+      for (let y = step; y < outH; y += step) { x.moveTo(0, y); x.lineTo(outW, y); }
+      if (page.bg === 'grid') for (let xx = step; xx < outW; xx += step) { x.moveTo(xx, 0); x.lineTo(xx, outH); }
       x.stroke();
     }
-    x.drawImage(ink, 0, 0);
+    if (page.img) { try { const im = await loadImg(await imageUrl(page.img.key)); x.drawImage(im, page.img.x * s, page.img.y * s, page.img.w * s, page.img.h * s); } catch {} }
+    const ic2 = document.createElement('canvas'); ic2.width = outW; ic2.height = outH;
+    const y = ic2.getContext('2d'); y.setTransform(s, 0, 0, s, 0, 0);
+    for (const it of page.items) drawItem(y, it);
+    x.drawImage(ic2, 0, 0); ic2.width = ic2.height = 1;
+    return c;
+  }
+  async function makeNotes() {
+    const pages = doc.pages.filter(p => p.items.length || p.img);
+    if (!pages.length) { showModal('<h2>Non c\'è niente da salvare</h2><p class="muted">Scrivi qualcosa o importa un PDF, poi riprova.</p><button class="btn" data-wb-close>Chiudi</button>'); return; }
+    busy = true;
+    showModal(`<h2>Preparo gli appunti…</h2><p class="muted" id="wb-prog">${pages.length} ${pages.length === 1 ? 'pagina' : 'pagine'}</p>`);
+    try {
+      await window.lavagnaLoadScript(JSPDF);
+      const outW = 1600, lh = H / k, outH = Math.round(lh * outW / LW);
+      const pdf = new window.jspdf.jsPDF({orientation: outW >= outH ? 'landscape' : 'portrait', unit: 'px', format: [outW, outH], compress: true, hotfixes: ['px_scaling']});
+      for (let i = 0; i < pages.length; i++) {
+        const prog = modal.querySelector('#wb-prog'); if (prog) prog.textContent = `Pagina ${i + 1} di ${pages.length}`;
+        const c = await renderPage(pages[i], outW, lh);
+        if (i) pdf.addPage([outW, outH], outW >= outH ? 'landscape' : 'portrait');
+        pdf.addImage(c.toDataURL('image/jpeg', .82), 'JPEG', 0, 0, outW, outH, undefined, 'FAST');
+        c.width = c.height = 1;
+      }
+      const today = new Date().toLocaleDateString('it-IT', {day: 'numeric', month: 'long', year: 'numeric'});
+      pdf.setProperties({title: `Appunti 5A · ${today}`});
+      if (!window.lavagnaUploadNotes) { pdf.save(`appunti-${Date.now()}.pdf`); hideModal(); return; }
+      const prog = modal.querySelector('#wb-prog'); if (prog) prog.textContent = 'Carico il PDF…';
+      const b64 = pdf.output('datauristring').split(',')[1];
+      const url = await window.lavagnaUploadNotes(b64);
+      let qr = '';
+      try { qr = await window.lavagnaQR(url); } catch {}
+      showModal(`<div class="wb-qrbox">${qr ? `<div class="wb-qr">${qr}</div>` : ''}<div><div class="eyebrow">Appunti del ${today}</div><h2>Inquadra il QR col telefono</h2>
+        <p class="muted">${pages.length} ${pages.length === 1 ? 'pagina' : 'pagine'} in PDF. Il link resta valido per 4 mesi.</p><button class="btn" data-wb-close>Chiudi</button></div></div>`);
+    } catch (e) {
+      window.lavagnaReport?.('appunti', e.message, e.stack);
+      showModal(`<h2>Appunti non creati</h2><p class="muted">${String(e.message || e).replace(/[<&]/g, '')}</p><button class="btn" data-wb-close>Chiudi</button>`);
+    } finally { busy = false; }
+  }
+  async function exportPng() {
+    const c = await renderPage(pageNow(), Math.min(2400, Math.round(W * dpr)), H / k);
     c.toBlob(b => { if (!b) return; const a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = `lavagna-pagina-${doc.page + 1}.png`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 4000); });
   }
+
 
   // Sorvegliante: chiude i tratti "orfani" (evento di fine perso) e controlla che la tela sia viva.
   const watch = setInterval(safe(() => {
     const now = performance.now();
     for (const a of [...active.values()]) if (now - a.last > 2500) finish(a);
-    if (!active.size && ictx && typeof ictx.isContextLost === 'function' && ictx.isContextLost()) rebuild();
+    if (!active.size && ictx && typeof ictx.isContextLost === 'function' && ictx.isContextLost()) { window.lavagnaReport?.('disegna', 'Tela persa dalla GPU: ricostruita', ''); rebuild(); }
   }), 700);
 
   on(stage, 'pointerdown', safe(down));

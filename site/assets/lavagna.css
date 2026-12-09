@@ -68,9 +68,10 @@ textarea:focus,input:focus,select:focus{border-color:var(--aqua);outline:0}
 .period-name{font:800 clamp(24px,2.3vw,48px) var(--head)}
 .period-meta{color:var(--soft);font-weight:600}
 .period-left{font:800 clamp(30px,3vw,64px) var(--head);color:var(--aqua);font-variant-numeric:tabular-nums;text-align:right}
+.period-left b{font:inherit}
 .period-left small{display:block;font-size:.32em;color:var(--soft);font-weight:700;letter-spacing:.02em}
 .bar{grid-column:1/-1;height:14px;border-radius:99px;background:#0c1a2d;overflow:hidden}
-.bar i{display:block;height:100%;border-radius:inherit;background:linear-gradient(90deg,var(--blue),var(--aqua));transition:width 1s linear}
+.bar i{display:block;height:100%;width:100%;border-radius:inherit;background:linear-gradient(90deg,var(--blue),var(--aqua));transform-origin:left center;transform:scaleX(0);transition:transform 1s linear;will-change:transform}
 .next-line{grid-column:1/-1;color:var(--soft);font-weight:600}
 .next-line b{color:#fff}
 .dash-right{display:flex;flex-direction:column;gap:clamp(14px,1.4vw,28px);min-height:0}
@@ -207,7 +208,7 @@ body.exam-mode .board{grid-template-columns:1fr}
 .exam-due b{color:#fff}
 .exam-left{font:800 clamp(90px,13vw,300px)/1 var(--head);letter-spacing:-.05em;font-variant-numeric:tabular-nums;color:var(--aqua)}
 .exam-bar{width:min(80%,1400px);height:18px;border-radius:99px;background:#0c1a2d;overflow:hidden}
-.exam-bar i{display:block;height:100%;width:0;border-radius:inherit;background:linear-gradient(90deg,var(--blue),var(--aqua));transition:width 1s linear}
+.exam-bar i{display:block;height:100%;width:100%;border-radius:inherit;background:linear-gradient(90deg,var(--blue),var(--aqua));transform-origin:left center;transform:scaleX(0);transition:transform 1s linear;will-change:transform}
 .exam-foot{position:absolute;left:0;right:0;bottom:0;display:flex;justify-content:space-between;align-items:center}
 .exam-now{color:var(--dim);font-weight:700;font-size:1.1em}
 .exam.last .exam-left{color:var(--yellow)}
@@ -231,7 +232,20 @@ input[type=password]{user-select:text;-webkit-user-select:text;background:#0e1d3
 
 /* Addobbi stagionali (sopra tutto, ma non intercettano i tocchi) */
 .decor{position:fixed;inset:0;pointer-events:none;z-index:30}
-.decor canvas{position:absolute;inset:0;width:100%;height:100%}
+/* Particelle: solo transform → animate dalla GPU, nessun lavoro per il processore */
+.decor .pts{position:absolute;inset:0;overflow:hidden;contain:strict}
+.pt{position:absolute;top:0;display:block;will-change:transform;animation:ptFall linear infinite}
+.pt b{display:block;border-radius:50%;background:var(--c);will-change:transform;animation:ptSway ease-in-out infinite alternate}
+@keyframes ptFall{from{transform:translate3d(0,-6vh,0)}to{transform:translate3d(0,106vh,0)}}
+@keyframes ptSway{from{transform:translate3d(-1.6vw,0,0) rotate(-40deg)}to{transform:translate3d(1.6vw,0,0) rotate(40deg)}}
+.k-confetti .pt b{border-radius:2px}
+.k-confetti .pt b{animation-name:ptSpin}
+@keyframes ptSpin{from{transform:translate3d(-1.2vw,0,0) rotate(0) scaleY(1)}to{transform:translate3d(1.2vw,0,0) rotate(300deg) scaleY(.4)}}
+.k-petals .pt b{border-radius:70% 0 70% 0}
+.k-bubbles .pt{animation-name:ptRise}
+.k-bubbles .pt b{background:transparent;border:1.5px solid var(--c)}
+@keyframes ptRise{from{transform:translate3d(0,106vh,0)}to{transform:translate3d(0,-8vh,0)}}
+body.has-video[data-view=dash] .decor .pts{display:none}
 body.exam-mode .decor,body.video-full .decor{display:none}
 .garland{position:absolute;left:0;right:0;top:0;height:46px;display:flex;justify-content:space-around;align-items:flex-start}
 .garland.lights:before{content:'';position:absolute;left:-2%;right:-2%;top:-18px;height:40px;border-bottom:2px solid #2f4a3a;border-radius:0 0 50% 50%/0 0 100% 100%;opacity:.8}
@@ -262,11 +276,11 @@ body[data-season=""] .topline{padding-top:clamp(12px,1.1vw,22px)}
 .cd.cdbar{display:flex;flex-direction:column;align-items:stretch;gap:.45em;min-width:clamp(180px,13vw,280px);padding:.7em 1em}
 .cd.cdbar small{font-size:.95em}
 .cdtrack{height:12px;border-radius:99px;background:rgba(255,255,255,.14);overflow:hidden}
-.cdtrack i{display:block;height:100%;border-radius:inherit;background:linear-gradient(90deg,var(--blue),var(--aqua));animation:grow .7s cubic-bezier(.2,.8,.2,1) both}
+.cdtrack i{display:block;height:100%;width:100%;border-radius:inherit;background:linear-gradient(90deg,var(--blue),var(--aqua));transform-origin:left center;animation:grow .7s cubic-bezier(.2,.8,.2,1) both}
 .cd.cdbar.pin .cdtrack i{background:linear-gradient(90deg,var(--aqua),#9af5e8)}
 .cd.cdbar span{color:var(--soft);font-weight:700;font-size:.85em}
 .cd.cdbar span b{grid-row:auto;font:800 1.25em var(--head);color:#fff;letter-spacing:0}
-@keyframes grow{from{width:0}}
+@keyframes grow{from{transform:scaleX(0)}}
 
 /* Timer: il numero si tocca e si scrive con la tastiera */
 button.ring-time{background:none;border:0;padding:0 .1em;color:inherit;cursor:text;border-radius:18px}
@@ -276,3 +290,22 @@ button.ring-time:hover{background:rgba(255,255,255,.04)}
 .timer.editing .ring-time{color:var(--aqua)}
 .timer.editing .ring-time:after{content:'';display:inline-block;width:.06em;height:.8em;margin-left:.04em;background:var(--aqua);vertical-align:-.05em;animation:blink 1s steps(2) infinite}
 .timer.editing .ring .prog{opacity:.25}
+
+/* Livelli di fluidità (Impostazioni → Fluidità, o automatico se la lavagna rallenta) */
+body.perf-light .decor .pts{display:none}
+body.perf-light .garland i,body.perf-light .sun-glow{animation:none!important}
+body.perf-light .garland.lights i{box-shadow:none}
+body.perf-light .bar i,body.perf-light .exam-bar i{transition:none}
+body.perf-min .decor{display:none}
+.bg-still{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;z-index:0;pointer-events:none}
+
+/* Cassetto App (app Android 1.5) */
+.apps-sheet{position:fixed;inset:0;z-index:60;background:rgba(4,10,20,.72);display:flex;align-items:center;justify-content:center;padding:4vh 4vw}
+.apps-card{width:min(1400px,100%);max-height:100%;display:flex;flex-direction:column;background:var(--panel,#13243d);border:1px solid rgba(255,255,255,.1);border-radius:28px;padding:24px 28px}
+.apps-head{display:flex;align-items:center;gap:12px;margin-bottom:16px}.apps-head h2{margin:0 auto 0 0}
+.apps-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:10px;overflow:auto}
+.app-tile{display:flex;flex-direction:column;align-items:center;gap:10px;padding:18px 8px;border-radius:20px;background:transparent;border:0;color:inherit;font:600 16px var(--body,inherit);cursor:pointer;text-align:center}
+.app-tile:active,.app-tile:hover{background:rgba(255,255,255,.07)}
+.app-tile img,.app-ph{width:64px;height:64px;border-radius:16px}
+.app-tile .app-ph{display:grid;overflow:visible;place-items:center;background:var(--aqua);color:#06251f;font:800 28px var(--head)}
+.app-tile span{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}

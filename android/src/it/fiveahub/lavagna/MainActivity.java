@@ -2,10 +2,17 @@ package it.fiveahub.lavagna;
 
 import android.app.Activity;
 import android.app.AlertDialog;
+import android.content.ComponentName;
 import android.content.Context;
 import android.content.DialogInterface;
 import android.content.Intent;
 import android.content.SharedPreferences;
+import android.content.pm.PackageManager;
+import android.content.pm.ResolveInfo;
+import android.graphics.Bitmap;
+import android.graphics.Canvas;
+import android.graphics.drawable.Drawable;
+import android.util.Base64;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
@@ -25,6 +32,10 @@ import org.json.JSONArray;
 import org.json.JSONObject;
 
 import java.io.BufferedReader;
+import java.io.ByteArrayOutputStream;
+import java.util.Collections;
+import java.util.Comparator;
+import java.util.List;
 import java.io.InputStreamReader;
 
 /**
@@ -57,7 +68,7 @@ public class MainActivity extends Activity {
         s.setCacheMode(WebSettings.LOAD_DEFAULT);
         s.setTextZoom(100);
         s.setAllowFileAccess(false);
-        s.setUserAgentString(s.getUserAgentString() + " 5AHubLavagna/1.4");
+        s.setUserAgentString(s.getUserAgentString() + " 5AHubLavagna/1.5");
 
         web.setWebViewClient(new WebViewClient() {
             @Override
@@ -89,7 +100,7 @@ public class MainActivity extends Activity {
         if (savedInstanceState == null || web.restoreState(savedInstanceState) == null) {
             web.loadUrl(START);
         }
-        askAutostartPermissionOnce();
+        askAutostart();
     }
 
     static SharedPreferences prefs(Context c) { return c.getSharedPreferences("lavagna", MODE_PRIVATE); }
@@ -107,19 +118,86 @@ public class MainActivity extends Activity {
         }
     }
 
-    private void askAutostartPermissionOnce() {
-        SharedPreferences p = prefs(this);
-        if (!p.getBoolean("autostart", true) || canAutostart(this) || p.getBoolean("askedOverlay", false)) return;
-        p.edit().putBoolean("askedOverlay", true).apply();
-        new AlertDialog.Builder(this)
-                .setTitle("Apertura automatica")
-                .setMessage("Per aprire Lavagna 5A da sola quando la lavagna si accende, Android chiede il permesso "
-                        + "«Mostra sopra altre app». Nella prossima schermata attiva l'interruttore per Lavagna 5A, poi torna indietro.")
-                .setPositiveButton("Apri impostazioni", new DialogInterface.OnClickListener() {
-                    @Override public void onClick(DialogInterface d, int w) { openOverlaySettings(); }
+    /** L'app è la schermata Home scelta? (Android la apre da solo a ogni accensione) */
+    boolean isHome() {
+        Intent h = new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME);
+        ResolveInfo r = getPackageManager().resolveActivity(h, PackageManager.MATCH_DEFAULT_ONLY);
+        return r != null && r.activityInfo != null && getPackageName().equals(r.activityInfo.packageName);
+    }
+
+    /** Rende disponibile la lavagna come «schermata Home» e apre la scelta di Android. */
+    void becomeHome() {
+        getPackageManager().setComponentEnabledSetting(new ComponentName(this, getPackageName() + ".HomeAlias"),
+                PackageManager.COMPONENT_ENABLED_STATE_ENABLED, PackageManager.DONT_KILL_APP);
+        try { startActivity(new Intent(Settings.ACTION_HOME_SETTINGS)); return; } catch (Exception ignored) { }
+        // Senza la pagina «App predefinite»: premendo Home Android chiede quale usare.
+        try { startActivity(new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); } catch (Exception ignored) { }
+    }
+
+    /** Torna alla schermata Home originale della lavagna. */
+    void leaveHome() {
+        getPackageManager().setComponentEnabledSetting(new ComponentName(this, getPackageName() + ".HomeAlias"),
+                PackageManager.COMPONENT_ENABLED_STATE_DISABLED, PackageManager.DONT_KILL_APP);
+    }
+
+    /**
+     * Finché l'apertura automatica non è sistemata, a ogni avvio compare questa finestra
+     * (non più una volta sola). «Non chiedere più» la spegne.
+     */
+    private void askAutostart() {
+        final SharedPreferences p = prefs(this);
+        if (!p.getBoolean("autostart", true) || p.getBoolean("noAsk", false) || isHome()) return;
+        AlertDialog.Builder b = new AlertDialog.Builder(this)
+                .setTitle("Aprire Lavagna 5A all'accensione?")
+                .setMessage("Il modo più sicuro è usarla come «schermata Home» della lavagna: Android la apre da solo "
+                        + "a ogni accensione. Le altre app restano nel pulsante «App» della barra laterale.\n\n"
+                        + "Nella prossima schermata scegli «Lavagna 5A» (se chiede, tocca «Sempre»).")
+                .setPositiveButton("Usa come Home", new DialogInterface.OnClickListener() {
+                    @Override public void onClick(DialogInterface d, int w) { becomeHome(); }
                 })
-                .setNegativeButton("Non ora", null)
-                .show();
+                .setNeutralButton("Non chiedere più", new DialogInterface.OnClickListener() {
+                    @Override public void onClick(DialogInterface d, int w) { p.edit().putBoolean("noAsk", true).apply(); }
+                });
+        if (!canAutostart(this)) b.setNegativeButton("Altro metodo", new DialogInterface.OnClickListener() {
+            @Override public void onClick(DialogInterface d, int w) { openOverlaySettings(); }
+        });
+        b.show();
+    }
+
+    /** Elenco delle app installate (nome, pacchetto, icona piccola) per il cassetto «App». */
+    String appsJson() {
+        PackageManager pm = getPackageManager();
+        List<ResolveInfo> list = pm.queryIntentActivities(new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER), 0);
+        final PackageManager fpm = pm;
+        Collections.sort(list, new Comparator<ResolveInfo>() {
+            @Override public int compare(ResolveInfo a, ResolveInfo b) {
+                return a.loadLabel(fpm).toString().compareToIgnoreCase(b.loadLabel(fpm).toString());
+            }
+        });
+        JSONArray out = new JSONArray();
+        for (ResolveInfo r : list) {
+            if (getPackageName().equals(r.activityInfo.packageName)) continue;
+            try {
+                out.put(new JSONObject().put("label", r.loadLabel(pm).toString())
+                        .put("pkg", r.activityInfo.packageName).put("cls", r.activityInfo.name)
+                        .put("icon", iconData(r.loadIcon(pm))));
+            } catch (Exception ignored) { }
+        }
+        return out.toString();
+    }
+
+    private static String iconData(Drawable d) {
+        try {
+            int n = 96;
+            Bitmap bmp = Bitmap.createBitmap(n, n, Bitmap.Config.ARGB_8888);
+            Canvas c = new Canvas(bmp);
+            d.setBounds(0, 0, n, n);
+            d.draw(c);
+            ByteArrayOutputStream o = new ByteArrayOutputStream();
+            bmp.compress(Bitmap.CompressFormat.PNG, 100, o);
+            bmp.recycle();
+            return "data:image/png;base64," + Base64.encodeToString(o.toByteArray(), Base64.NO_WRAP);
+        } catch (Exception e) { return ""; }
     }
 
     /** Ponte JavaScript → app. I metodi girano su un thread secondario: le azioni passano dal thread principale. */
@@ -130,10 +208,38 @@ public class MainActivity extends Activity {
         @JavascriptInterface public String autostartInfo() {
             try {
                 return new JSONObject().put("enabled", prefs(MainActivity.this).getBoolean("autostart", true))
-                        .put("allowed", canAutostart(MainActivity.this)).toString();
+                        .put("allowed", canAutostart(MainActivity.this))
+                        .put("home", isHome())
+                        .put("android", Build.VERSION.RELEASE).put("sdk", Build.VERSION.SDK_INT)
+                        .put("device", Build.MANUFACTURER + " " + Build.MODEL)
+                        .put("version", "1.5").toString();
             } catch (Exception e) { return "{}"; }
         }
         @JavascriptInterface public void setAutostart(boolean on) { prefs(MainActivity.this).edit().putBoolean("autostart", on).apply(); }
+        @JavascriptInterface public void setHome(final boolean on) {
+            runOnUiThread(new Runnable() { @Override public void run() {
+                if (on) becomeHome();
+                else { leaveHome(); try { startActivity(new Intent(Settings.ACTION_HOME_SETTINGS)); } catch (Exception ignored) { } }
+            } });
+        }
+        @JavascriptInterface public String listApps() { return appsJson(); }
+        @JavascriptInterface public void launchApp(final String pkg, final String cls) {
+            runOnUiThread(new Runnable() { @Override public void run() {
+                try {
+                    Intent i = new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
+                            .setClassName(pkg, cls).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED);
+                    startActivity(i);
+                } catch (Exception e) {
+                    Intent i = getPackageManager().getLaunchIntentForPackage(pkg);
+                    if (i != null) try { startActivity(i); } catch (Exception ignored) { }
+                }
+            } });
+        }
+        @JavascriptInterface public void openSystemSettings() {
+            runOnUiThread(new Runnable() { @Override public void run() {
+                try { startActivity(new Intent(Settings.ACTION_SETTINGS)); } catch (Exception ignored) { }
+            } });
+        }
         @JavascriptInterface public void openAutostartPermission() {
             runOnUiThread(new Runnable() { @Override public void run() { openOverlaySettings(); } });
         }
@@ -197,7 +303,8 @@ public class MainActivity extends Activity {
     @Override
     public void onBackPressed() {
         if (web.canGoBack()) web.goBack();
-        else super.onBackPressed();
+        else if (!isHome()) super.onBackPressed();   // come schermata Home non si chiude
+
     }
 
     @Override

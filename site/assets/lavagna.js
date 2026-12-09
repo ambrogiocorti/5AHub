@@ -236,6 +236,7 @@ const P = {
   exam: '<path d="M9 3h6l1 2h3v16H5V5h3l1-2Z"/><path d="m9 13 2 2 4-4"/>',
   book: '<path d="M4 4.5A1.5 1.5 0 0 1 5.5 3H20v15H5.5A1.5 1.5 0 0 0 4 19.5v-15Z"/><path d="M4 19.5A1.5 1.5 0 0 0 5.5 21H20v-3M8 7h8"/>',
   ext: '<path d="M13 5h6v6M19 5l-9 9"/><path d="M19 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2h6"/>',
+  apps: '<rect x="4" y="4" width="6" height="6" rx="1.5"/><rect x="14" y="4" width="6" height="6" rx="1.5"/><rect x="4" y="14" width="6" height="6" rx="1.5"/><rect x="14" y="14" width="6" height="6" rx="1.5"/>',
   globe: '<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.5 2.6 3.8 5.6 3.8 9s-1.3 6.4-3.8 9c-2.5-2.6-3.8-5.6-3.8-9S9.5 5.6 12 3Z"/>',
   play: '<path d="M7 4v16l13-8L7 4Z" fill="currentColor"/>',
   pause: '<path d="M7 4h3v16H7zM14 4h3v16h-3z" fill="currentColor"/>',
@@ -287,6 +288,8 @@ async function loadBackgrounds() {
   else if (now !== shownBg && route === 'impostazioni') render();
 }
 function bgVideo(bg) {
+  // Fluidità «minima»: al posto del video la sua immagine fissa.
+  if (perfLevel() === 'min' && bg.poster) return `<img class="bg-video bg-still" src="${BG_DIR}${esc(bg.poster)}" alt=""><div class="bg-shade"></div>`;
   // Non precaricare l'intero video: lascia banda e memoria al calendario e all'interfaccia.
   return `<video class="bg-video" src="${BG_DIR}${esc(bg.file)}" ${bg.poster ? `poster="${BG_DIR}${esc(bg.poster)}"` : ''} autoplay ${bgMuted ? 'muted' : ''} loop playsinline preload="metadata" tabindex="-1"></video><div class="bg-shade"></div>`;
 }
@@ -334,6 +337,7 @@ function shell() {
     <div class="rail-brand"><span>5A</span></div>
     ${VIEWS.filter(([r]) => r !== 'impostazioni').map(([r, ic, t]) => `<button class="rail-btn ${route === r ? 'on' : ''}" data-go="${r}" ${route === r ? 'aria-current="page"' : ''}>${icon(ic)}${t}</button>`).join('')}
     ${BRIDGE ? `<button class="rail-btn" data-act="open-browser">${icon('globe')}Browser</button>` : ''}
+    ${BRIDGE?.listApps ? `<button class="rail-btn" data-act="apps-open">${icon('apps')}App</button>` : ''}
     <div class="rail-space"></div>
     <button class="rail-btn ${route === 'impostazioni' ? 'on' : ''}" data-go="impostazioni">${icon('settings')}Impostazioni</button>
     <a class="rail-btn" href="./" title="Torna a 5AHub">${icon('back')}Sito</a>
@@ -387,14 +391,14 @@ function periodHTML(now) {
     const pct = Math.min(100, (secs - cur.s) / (cur.e - cur.s) * 100);
     const after = bells.find(b => b.s >= cur.e);
     return `<div class="period"><div><div class="eyebrow">${cur.brk ? 'Pausa' : 'Adesso'}</div><div class="period-name">${esc(labelOf(day, cur))}</div><div class="period-meta">${esc(cur.brk ? '' : cur.name + ' · ')}${esc(cur.start)}–${esc(cur.end)}</div></div>
-      <div class="period-left"><small>CAMPANELLA TRA</small>${fmtDur(cur.e - secs)}</div>
-      <div class="bar"><i style="width:${pct.toFixed(2)}%"></i></div>${nextLine(after)}</div>`;
+      <div class="period-left"><small>CAMPANELLA TRA</small><b class="pl">${fmtDur(cur.e - secs)}</b></div>
+      <div class="bar"><i style="transform:scaleX(${(pct / 100).toFixed(4)})"></i></div>${nextLine(after)}</div>`;
   }
   if (next && secs < bells[0].s) {
-    return `<div class="period"><div><div class="eyebrow">Prima ora</div><div class="period-name">${esc(labelOf(day, next))}</div><div class="period-meta">Inizio alle ${esc(next.start)}</div></div><div class="period-left"><small>INIZIA TRA</small>${fmtDur(next.s - secs)}</div></div>`;
+    return `<div class="period"><div><div class="eyebrow">Prima ora</div><div class="period-name">${esc(labelOf(day, next))}</div><div class="period-meta">Inizio alle ${esc(next.start)}</div></div><div class="period-left"><small>INIZIA TRA</small><b class="pl">${fmtDur(next.s - secs)}</b></div></div>`;
   }
   if (next) {
-    return `<div class="period"><div><div class="eyebrow">Cambio ora</div><div class="period-name">${esc(labelOf(day, next))}</div><div class="period-meta">${esc(next.name)} · ${esc(next.start)}</div></div><div class="period-left"><small>INIZIA TRA</small>${fmtDur(next.s - secs)}</div></div>`;
+    return `<div class="period"><div><div class="eyebrow">Cambio ora</div><div class="period-name">${esc(labelOf(day, next))}</div><div class="period-meta">${esc(next.name)} · ${esc(next.start)}</div></div><div class="period-left"><small>INIZIA TRA</small><b class="pl">${fmtDur(next.s - secs)}</b></div></div>`;
   }
   return `<div class="period"><div><div class="eyebrow">Fine giornata</div><div class="period-name">Lezioni finite</div><div class="period-meta">${lessons.length} ore oggi. Buon pomeriggio!</div></div></div>`;
 }
@@ -453,7 +457,7 @@ function countdownsHTML() {
     return list.map(c => {
       const total = Math.max(1, daysBetween(SCHOOL_START, c.date));
       const pct = Math.max(0, Math.min(100, (total - c.n) / total * 100));
-      return `<div class="cd cdbar ${c.pin ? 'pin' : ''}"><small>${esc(c.name)}</small><div class="cdtrack"><i style="width:${pct.toFixed(1)}%"></i></div><span><b>${Math.floor(pct)}%</b> · ${giorni(c.n)}</span></div>`;
+      return `<div class="cd cdbar ${c.pin ? 'pin' : ''}"><small>${esc(c.name)}</small><div class="cdtrack"><i style="transform:scaleX(${(pct / 100).toFixed(3)})"></i></div><span><b>${Math.floor(pct)}%</b> · ${giorni(c.n)}</span></div>`;
     }).join('');
   }
   return list.map(c => `<div class="cd ${c.pin ? 'pin' : ''}"><b>${c.n === 0 ? 'Oggi' : c.n}</b><span>${c.n === 0 ? '' : c.n === 1 ? 'giorno' : 'giorni'}</span><small>${esc(c.name)}</small></div>`).join('');
@@ -565,11 +569,28 @@ function tick() {
   examTick();
   if (route !== 'dash') return;
   if (now.getSeconds() % 5 === 0) fitAgenda();
-  const t = document.querySelector('#d-time'); if (t) t.innerHTML = `${hm}<small>${pad(now.getSeconds())}</small>`;
-  const d = document.querySelector('#d-date'); if (d) { const t2 = now.toLocaleDateString('it-IT', {weekday: 'long', day: 'numeric', month: 'long'}); d.textContent = t2.charAt(0).toUpperCase() + t2.slice(1); }
-  const p = document.querySelector('#d-period'); if (p) p.innerHTML = periodHTML(now);
+  const t = document.querySelector('#d-time');
+  if (t) {
+    // Solo i testi che cambiano: niente ricostruzione del DOM ogni secondo.
+    if (t.childNodes.length !== 2) t.innerHTML = `<span>${hm}</span><small>${pad(now.getSeconds())}</small>`;
+    else { if (t.firstChild.textContent !== hm) t.firstChild.textContent = hm; t.lastChild.textContent = pad(now.getSeconds()); }
+  }
+  const d = document.querySelector('#d-date');
+  if (d && (!d.textContent || now.getSeconds() === 0)) { const t2 = now.toLocaleDateString('it-IT', {weekday: 'long', day: 'numeric', month: 'long'}); const v = t2.charAt(0).toUpperCase() + t2.slice(1); if (d.textContent !== v) d.textContent = v; }
+  const p = document.querySelector('#d-period'); if (p) patchPeriod(p, now);
   const td = document.querySelector('#d-today'); if (td && now.getSeconds() === 0) td.innerHTML = todayHTML(now);
   if (now.getSeconds() === 0) { const c = document.querySelector('#d-count'); if (c) c.innerHTML = countdownsHTML(); const t2 = document.querySelector('#d-tests'); if (t2) t2.innerHTML = testsHTML(); }
+}
+
+// La campanella si ridisegna solo quando cambia ora/pausa; ogni secondo si aggiornano
+// soltanto il numero del conto alla rovescia e la scala della barra (gestita dalla GPU).
+function patchPeriod(p, now) {
+  const html = periodHTML(now);
+  const key = html.replace(/<b class="pl">[^<]*<\/b>/, '').replace(/scaleX\([^)]*\)/, '');
+  if (p.dataset.key !== key || !p.firstChild) { p.dataset.key = key; p.innerHTML = html; return; }
+  const left = html.match(/<b class="pl">([^<]*)<\/b>/), sc = html.match(/scaleX\([^)]*\)/);
+  const pl = p.querySelector('.pl'); if (pl && left && pl.textContent !== left[1]) pl.textContent = left[1];
+  const bar = p.querySelector('.bar i'); if (bar && sc) bar.style.transform = sc[0];
 }
 
 /* ---------- 2. Estrattore equo ---------- */
@@ -655,7 +676,8 @@ function timerLeft() { return T.running ? Math.max(0, (T.endAt - Date.now()) / 1
 function timerPaint() {
   const left = timerLeft();
   const pill = document.querySelector('#timer-pill');
-  if (pill) pill.innerHTML = (route !== 'timer' && (T.running || T.finished)) ? `<button class="btn small ${T.finished ? 'danger' : ''}" data-go="timer">${icon('timer', 18)} ${T.finished ? 'Tempo scaduto' : fmtDur(left)}</button>` : '';
+  const setHTML = (el, h) => { if (el && el.__h !== h) { el.__h = h; el.innerHTML = h; } };   // tocca il DOM solo se cambia
+  if (pill) setHTML(pill, (route !== 'timer' && (T.running || T.finished)) ? `<button class="btn small ${T.finished ? 'danger' : ''}" data-go="timer">${icon('timer', 18)} ${T.finished ? 'Tempo scaduto' : fmtDur(left)}</button>` : '');
   if (route !== 'timer') return;
   const q = s => document.querySelector(s);
   const prog = q('#t-prog'); if (!prog) return;
@@ -663,11 +685,11 @@ function timerPaint() {
   prog.style.strokeDashoffset = (552.92 * (1 - frac)).toFixed(2);
   prog.classList.toggle('warn', !T.finished && left <= Math.max(10, Math.min(60, T.total * .1)) && left > 0);
   prog.classList.toggle('end', T.finished);
-  if (!timerEditing) q('#t-time').textContent = fmtDur(left);
+  if (!timerEditing) { const tt = q('#t-time'), v = fmtDur(left); if (tt.textContent !== v) tt.textContent = v; }
   if (timerEditing) return;
   q('#t-label').textContent = T.finished ? 'Tempo scaduto!' : T.running ? 'In corso' : left < T.total ? 'In pausa' : 'Tocca il numero per scriverlo';
   q('#t-root').classList.toggle('finished', T.finished);
-  q('#t-btn').innerHTML = T.running ? `${icon('pause', 34)} Pausa` : `${icon('play', 34)} ${left < T.total && left > 0 ? 'Riprendi' : 'Avvia'}`;
+  setHTML(q('#t-btn'), T.running ? `${icon('pause', 34)} Pausa` : `${icon('play', 34)} ${left < T.total && left > 0 ? 'Riprendi' : 'Avvia'}`);
 }
 function timerStart() {
   audio();
@@ -787,7 +809,7 @@ function examTick() {
   el.textContent = over ? 'Tempo scaduto' : fmtDur(left);
   document.querySelector('#exam').classList.toggle('over', over);
   document.querySelector('#exam').classList.toggle('last', !over && left <= 300);
-  document.querySelector('#x-bar').style.width = Math.min(100, Math.max(0, (now - start) / (end - start) * 100)).toFixed(2) + '%';
+  document.querySelector('#x-bar').style.transform = `scaleX(${Math.min(1, Math.max(0, (now - start) / (end - start))).toFixed(4)})`;
   const d = new Date(); document.querySelector('#x-now').textContent = `Ora: ${pad(d.getHours())}:${pad(d.getMinutes())}`;
   if (over && !examRang) { examRang = true; [0, .45, .9].forEach(t => tone(660, t, .35, .3)); }
 }
@@ -851,12 +873,16 @@ function settingsHTML() {
     <div class="panel"><h2>Addobbi</h2><p class="muted">Decorazioni a tema sulla lavagna. In automatico cambiano da sole con la festività vicina.</p>
       <div class="row" style="margin-top:1em">${[['auto', 'Automatico' + (seasonFor(new Date()) ? ' · ' + DECOR[seasonFor(new Date())].label : '')], ...Object.entries(DECOR).map(([k, v]) => [k, v.label]), ['none', 'Nessuno']].map(([k, t]) => `<button class="btn small ${(S.decor || 'auto') === k ? 'sel' : ''}" data-act="decor-set" data-decor="${k}">${esc(t)}</button>`).join('')}</div>
       <p class="hint">Natale dal 1° dicembre all'Epifania · Carnevale fino al sabato grasso ambrosiano · Pasqua dalle due settimane prima · Estate dal 20 maggio. Durante la modalità verifica sono nascosti.</p></div>
+    <div class="panel"><h2>Fluidità</h2><p class="muted">Se la lavagna rallenta, alleggerisci gli effetti. Vale solo per questo dispositivo.</p>
+      <div class="row" style="margin-top:1em">${PERF_OPTS.map(([k, t]) => `<button class="btn small ${perfPref() === k ? 'sel' : ''}" data-act="perf-set" data-perf="${k}">${esc(t)}</button>`).join('')}</div>
+      <p class="hint">Automatico: misura la fluidità e, se scende, spegne da solo neve e luci animate. Minima: niente addobbi e immagine fissa al posto del video.${perf.fps ? ` Ultima misura: ${perf.fps} fotogrammi al secondo${perfLevel() !== 'full' ? ' · effetti alleggeriti' : ''}.` : ''}</p></div>
     <div class="panel"><h2>Video di sfondo</h2><p class="muted">Compare dietro lo schermo principale.</p>
       <div class="row" style="margin-top:1em">${[['auto', 'Automatico (per data)'], ...backgrounds.map(b => [b.file, b.titolo]), ['none', 'Nessuno']].map(([k, t]) => `<button class="btn small ${(S.bg || 'auto') === k ? 'sel' : ''}" data-act="bg-set" data-bg="${esc(k)}">${esc(t)}</button>`).join('')}</div>
       <p class="hint">${backgrounds.length ? `Oggi: ${esc(currentBackground()?.titolo || 'nessun video')}.` : 'Nessun video in assets/sfondi.'} Per cambiarlo: copia il nuovo .mp4 nella cartella <b>site/assets/sfondi</b> e aggiungilo in <b>sfondi.json</b>, con le date in cui deve comparire.</p></div>
-    ${BRIDGE ? (() => { const a = autostartInfo(); return `<div class="panel"><h2>Avvio automatico</h2><p class="muted">Quando la lavagna si accende, l'app Lavagna 5A si apre da sola.</p>
-      <p class="sync-status ${a.enabled && a.allowed ? '' : 'err'}">${a.enabled ? (a.allowed ? 'Attivo' : 'Manca il permesso «Mostra sopra altre app»: senza, Android non permette l\'apertura automatica') : 'Disattivato'}</p>
-      <div class="row" style="margin-top:1em">${a.enabled && !a.allowed ? '<button class="btn small primary" data-act="autostart-perm">Concedi il permesso</button>' : ''}<button class="btn small" data-act="autostart-toggle">${a.enabled ? 'Disattiva' : 'Attiva'}</button></div></div>`; })() : ''}
+    ${BRIDGE ? (() => { const a = autostartInfo(); const ok = a.home || (a.enabled && a.allowed); return `<div class="panel"><h2>Avvio automatico</h2><p class="muted">Quando la lavagna si accende, l'app Lavagna 5A si apre da sola.</p>
+      <p class="sync-status ${ok ? '' : 'err'}">${a.home ? 'Attivo: Lavagna 5A è la schermata Home della lavagna' : !a.enabled ? 'Disattivato' : a.allowed ? 'Attivo (avvio all\'accensione). Se non parte, usa «Schermata Home»: è il metodo più sicuro.' : 'Non attivo: imposta Lavagna 5A come schermata Home'}</p>
+      <div class="row" style="margin-top:1em">${'home' in a ? (a.home ? '<button class="btn small" data-act="home-off">Torna alla Home originale</button>' : '<button class="btn small primary" data-act="home-on">Usa come schermata Home</button>') : ''}${a.enabled && !a.allowed && !a.home ? '<button class="btn small" data-act="autostart-perm">Permesso «sopra altre app»</button>' : ''}<button class="btn small ghost" data-act="autostart-toggle">${a.enabled ? 'Disattiva avvio' : 'Attiva avvio'}</button></div>
+      <p class="hint">Come schermata Home, Android apre la lavagna da solo a ogni accensione e ogni volta che si preme il tasto Home. Le altre app restano nel pulsante «App» a sinistra. Nella finestra di Android scegli «Lavagna 5A» e poi «Sempre».${a.android ? ` · Dispositivo: ${esc(a.device || '')}, Android ${esc(a.android)}, app ${esc(a.version || '1.4')}.` : ' · Aggiorna l\'app alla versione 1.5 per l\'opzione Home.'}</p></div>`; })() : ''}
     <div class="panel"><h2>Sincronizzazione</h2><p class="muted">Con il codice lavagna, studenti, orario, conti alla rovescia, video e interrogazioni sono uguali su tutti i dispositivi che aprono la lavagna.</p>
       <p class="sync-status ${sync.error ? 'err' : ''}" id="sync-status">${esc(syncStatusText())}</p>
       ${sync.pin ? `<div class="row" style="margin-top:1em"><button class="btn small" data-act="sync-now">Sincronizza ora</button><button class="btn small danger" data-act="sync-off">Scollega</button></div>`
@@ -906,6 +932,12 @@ root.addEventListener('click', e => {
       break;
     case 'draw': doDraw(); break;
     case 'open-browser': try { BRIDGE?.openBrowser(''); } catch {} break;
+    case 'home-on': try { BRIDGE.setHome(true); } catch {} break;
+    case 'home-off': try { BRIDGE.setHome(false); } catch {} break;
+    case 'apps-open': openApps(); break;
+    case 'apps-close': document.querySelector('#apps')?.remove(); break;
+    case 'app-launch': document.querySelector('#apps')?.remove(); try { BRIDGE.launchApp(el.dataset.pkg, el.dataset.cls); } catch {} break;
+    case 'android-settings': document.querySelector('#apps')?.remove(); try { BRIDGE.openSystemSettings(); } catch {} break;
     case 'autostart-perm': try { BRIDGE?.openAutostartPermission(); } catch {} break;
     case 'autostart-toggle': try { BRIDGE?.setAutostart(!autostartInfo().enabled); } catch {} rerenderView(); break;
     case 'bg-mute': {
@@ -915,6 +947,7 @@ root.addEventListener('click', e => {
       paintVideoControls(); break;
     }
     case 'bg-full': setVideoFull(!bgFull); break;
+    case 'perf-set': try { localStorage.setItem(PERF_KEY, el.dataset.perf); } catch {} perf.auto = 'full'; applyPerf(); rerenderView(); break;
     case 'bg-set': S.bg = el.dataset.bg; save(); rerenderView(); toast('Sfondo aggiornato: apri «Schermo» per vederlo'); break;
     case 'undo-draw': { const n = S.drawn.pop(); if (n) { const h = S.history.findIndex(x => x.name === n); if (h >= 0) S.history.splice(h, 1); lastPick = ''; save(); toast(`${n} rimesso nel mazzo`); rerenderView(); } break; }
     case 'new-round': if (confirmSoft(el, 'Tocca di nuovo per confermare')) { S.drawn = []; lastPick = ''; save(); toast('Nuovo giro: tutti di nuovo in gioco'); rerenderView(); } break;
@@ -1040,7 +1073,7 @@ const DECOR = {
   pasqua: {label: 'Pasqua', kind: 'petals', colors: ['#ffd1e8', '#fff2b3', '#c9f2d9', '#d6e4ff', '#e8d9ff'], garland: 'flags'},
   estate: {label: 'Estate', kind: 'bubbles', colors: ['#bdf3ff', '#ffe9a8', '#ffffff'], garland: 'sun'}
 };
-const decor = {theme: null, canvas: null, ctx: null, parts: [], raf: 0, last: 0, w: 0, h: 0};
+const decor = {theme: null};
 function decorTheme() { return S.decor === 'none' ? null : S.decor && S.decor !== 'auto' ? (DECOR[S.decor] ? S.decor : null) : seasonFor(new Date()); }
 function garlandHTML(t) {
   const conf = DECOR[t];
@@ -1054,81 +1087,81 @@ function garlandHTML(t) {
   }
   return '<div class="sun-glow"></div>';
 }
-function makePart(t, fresh) {
-  const conf = DECOR[t], w = decor.w, h = decor.h, r = Math.random;
-  const p = {x: r() * w, y: fresh ? r() * h : -20, c: conf.colors[Math.floor(r() * conf.colors.length)], a: r() * Math.PI * 2, va: (r() - .5) * .06, sway: r() * Math.PI * 2};
-  if (conf.kind === 'snow') Object.assign(p, {s: 1.2 + r() * 3.2, vy: .25 + r() * .65, o: .45 + r() * .5});
-  if (conf.kind === 'confetti') Object.assign(p, {s: 4 + r() * 5, vy: .9 + r() * 1.4, o: .85});
-  if (conf.kind === 'petals') Object.assign(p, {s: 4 + r() * 5, vy: .4 + r() * .7, o: .75});
-  if (conf.kind === 'bubbles') Object.assign(p, {s: 4 + r() * 11, vy: -(.2 + r() * .5), o: .18 + r() * .22, y: fresh ? r() * h : h + 20});
-  return p;
-}
-function decorFrame(t) {
-  const {ctx, w, h} = decor, conf = DECOR[decor.theme];
-  // Con il video attivo non serve animare un canvas vuoto: si ferma del tutto il ciclo RAF.
-  if (route === 'dash' && !document.body.classList.contains('exam-mode') && document.querySelector('.bg-video')) {
-    if (!decor.idle) { ctx.clearRect(0, 0, w, h); decor.idle = true; }
-    decor.raf = 0;
-    return;
-  }
-  decor.raf = requestAnimationFrame(decorFrame);
-  if (t - decor.last < 40) return;                                       // ~25 fps, meno lavoro per la GPU
-  decor.last = t;
-  decor.idle = false;
-  ctx.clearRect(0, 0, w, h);
-  for (const p of decor.parts) {
-    p.sway += .02; p.a += p.va; p.y += p.vy; p.x += Math.sin(p.sway) * (conf.kind === 'confetti' ? .9 : .45);
-    if (p.vy > 0 && p.y > h + 20) Object.assign(p, makePart(decor.theme, false));
-    if (p.vy < 0 && p.y < -30) Object.assign(p, makePart(decor.theme, false));
-    ctx.globalAlpha = p.o; ctx.fillStyle = p.c; ctx.strokeStyle = p.c;
-    if (conf.kind === 'snow') { ctx.beginPath(); ctx.arc(p.x, p.y, p.s, 0, 6.283); ctx.fill(); }
-    else if (conf.kind === 'confetti') { ctx.save(); ctx.translate(p.x, p.y); ctx.rotate(p.a); ctx.fillRect(-p.s / 2, -p.s / 4, p.s, p.s / 2); ctx.restore(); }
-    else if (conf.kind === 'petals') { ctx.save(); ctx.translate(p.x, p.y); ctx.rotate(p.a); ctx.beginPath(); ctx.ellipse(0, 0, p.s, p.s / 2, 0, 0, 6.283); ctx.fill(); ctx.restore(); }
-    else { ctx.lineWidth = 1.5; ctx.beginPath(); ctx.arc(p.x, p.y, p.s, 0, 6.283); ctx.stroke(); ctx.globalAlpha = p.o * .5; ctx.beginPath(); ctx.arc(p.x - p.s / 3, p.y - p.s / 3, p.s / 4, 0, 6.283); ctx.fill(); }
-  }
-  ctx.globalAlpha = 1;
-}
-function resumeDecor() {
-  if (!decor.theme || decor.raf || !decor.parts.length || document.visibilityState === 'hidden') return;
-  if (route === 'dash' && !document.body.classList.contains('exam-mode') && document.querySelector('.bg-video')) {
-    if (decor.ctx && !decor.idle) decor.ctx.clearRect(0, 0, decor.w, decor.h);
-    decor.idle = true;
-    return;
-  }
-  decor.idle = false;
-  decor.raf = requestAnimationFrame(decorFrame);
-}
-function decorResize() {
-  if (!decor.canvas) return;
-  const dpr = 1;   // particelle piccole: a risoluzione piena basta; sulle lavagne 4K evita una tela enorme
-  decor.w = innerWidth; decor.h = innerHeight;
-  decor.canvas.width = decor.w * dpr; decor.canvas.height = decor.h * dpr;
-  decor.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+// Particelle animate solo con CSS (transform): le muove la scheda grafica, il processore resta libero
+// e non c'è nessun ciclo JavaScript per fotogramma. Ogni particella = caduta verticale + oscillazione.
+function particlesHTML(t) {
+  const conf = DECOR[t], r = Math.random;
+  const n = {snow: 26, confetti: 20, petals: 16, bubbles: 10}[conf.kind] || 16;
+  return Array.from({length: n}, () => {
+    const c = conf.colors[Math.floor(r() * conf.colors.length)];
+    const size = conf.kind === 'snow' ? 3 + r() * 6 : conf.kind === 'bubbles' ? 12 + r() * 22 : 8 + r() * 9;
+    const fall = conf.kind === 'confetti' ? 8 + r() * 6 : conf.kind === 'bubbles' ? 16 + r() * 10 : 13 + r() * 12;
+    const sway = 2.5 + r() * 3;
+    const o = conf.kind === 'snow' ? .5 + r() * .45 : conf.kind === 'bubbles' ? .3 + r() * .25 : .9;
+    return `<i class="pt" style="left:${(r() * 100).toFixed(1)}%;animation-duration:${fall.toFixed(1)}s;animation-delay:-${(r() * fall).toFixed(1)}s"><b style="width:${size.toFixed(1)}px;height:${(conf.kind === 'confetti' ? size / 2 : size).toFixed(1)}px;--c:${c};opacity:${o.toFixed(2)};animation-duration:${sway.toFixed(1)}s;animation-delay:-${(r() * sway).toFixed(1)}s"></b></i>`;
+  }).join('');
 }
 function applyDecor() {
   const t = decorTheme();
-  const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
   if (t === decor.theme && document.querySelector('#decor')) return;
-  cancelAnimationFrame(decor.raf); decor.raf = 0;
   document.querySelector('#decor')?.remove();
   document.body.dataset.season = t || '';
   decor.theme = t;
   if (!t) return;
   const box = document.createElement('div');
-  box.id = 'decor'; box.className = 'decor'; box.setAttribute('aria-hidden', 'true');
-  box.innerHTML = `<canvas></canvas>${garlandHTML(t)}`;
+  box.id = 'decor'; box.className = 'decor k-' + DECOR[t].kind; box.setAttribute('aria-hidden', 'true');
+  box.innerHTML = `<div class="pts">${matchMedia('(prefers-reduced-motion: reduce)').matches ? '' : particlesHTML(t)}</div>${garlandHTML(t)}`;
   document.body.appendChild(box);
-  decor.canvas = box.querySelector('canvas'); decor.ctx = decor.canvas.getContext('2d');
-  decorResize();
-  const n = Math.round(Math.min(48, Math.max(18, decor.w * decor.h / 42000)) * ({confetti: .8, bubbles: .45}[DECOR[t].kind] || 1));
-  decor.parts = Array.from({length: reduce ? 0 : n}, () => makePart(t, true));
-  if (!reduce) decor.raf = requestAnimationFrame(decorFrame);
 }
-window.addEventListener('resize', () => { decorResize(); if (decor.theme) { const g = document.querySelector('#decor .garland'); if (g) g.outerHTML = garlandHTML(decor.theme); } });
-document.addEventListener('visibilitychange', () => {
-  if (document.visibilityState === 'hidden') { cancelAnimationFrame(decor.raf); decor.raf = 0; }
-  else resumeDecor();
-});
+// Con il video sullo Schermo le particelle si nascondono (il video ha già la sua neve).
+function resumeDecor() { document.body.classList.toggle('has-video', !!document.querySelector('video.bg-video')); }
+window.addEventListener('resize', () => { if (decor.theme) { const g = document.querySelector('#decor .garland'); if (g) g.outerHTML = garlandHTML(decor.theme); } });
+
+/* ---------- Cassetto «App»: le altre app della lavagna, senza uscire da qui ---------- */
+let appsCache = null;
+function openApps() {
+  document.querySelector('#apps')?.remove();
+  if (!appsCache) { try { appsCache = JSON.parse(BRIDGE.listApps()); } catch { appsCache = []; } }
+  const box = document.createElement('div');
+  box.id = 'apps'; box.className = 'apps-sheet';
+  box.innerHTML = `<div class="apps-card" role="dialog" aria-label="App della lavagna"><div class="apps-head"><h2>App</h2>
+    <button class="btn small ghost" data-act="android-settings">${icon('settings', 18)} Impostazioni Android</button>
+    <button class="btn small" data-act="apps-close">Chiudi</button></div>
+    <div class="apps-grid">${appsCache.map(a => `<button class="app-tile" data-act="app-launch" data-pkg="${esc(a.pkg)}" data-cls="${esc(a.cls)}">${a.icon ? `<img src="${esc(a.icon)}" alt="" width="64" height="64" loading="lazy">` : `<span class="app-ph">${esc(a.label.slice(0, 1))}</span>`}<span>${esc(a.label)}</span></button>`).join('') || '<div class="empty">Nessuna app trovata.</div>'}</div></div>`;
+  box.addEventListener('click', e => { if (e.target === box) box.remove(); });
+  root.appendChild(box);
+}
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') appsCache = null; });
+
+/* ---------- Fluidità: livelli e misura automatica ---------- */
+const PERF_KEY = '5ahub.board.perf';
+const PERF_OPTS = [['auto', 'Automatico'], ['full', 'Massima qualità'], ['light', 'Leggera'], ['min', 'Minima']];
+const perf = {auto: 'full', fps: 0, slow: 0};
+function perfPref() { try { const v = localStorage.getItem(PERF_KEY); return PERF_OPTS.some(o => o[0] === v) ? v : 'auto'; } catch { return 'auto'; } }
+function perfLevel() { const p = perfPref(); return p === 'auto' ? perf.auto : p; }
+function applyPerf() {
+  const l = perfLevel();
+  document.body.classList.toggle('perf-light', l === 'light' || l === 'min');
+  document.body.classList.toggle('perf-min', l === 'min');
+}
+// Misura 2 secondi di fotogrammi ogni minuto (solo se la pagina è visibile). Se per due
+// misure di fila si scende sotto ~40 fps, gli effetti decorativi si spengono da soli.
+function measureFps() {
+  if (document.visibilityState !== 'visible') return;
+  let frames = 0, start = 0;
+  const step = t => {
+    if (!start) start = t;
+    frames++;
+    if (t - start < 2000) return requestAnimationFrame(step);
+    perf.fps = Math.round(frames * 1000 / (t - start));
+    perf.slow = perf.fps < 40 ? perf.slow + 1 : 0;
+    if (perf.slow >= 2 && perf.auto === 'full' && perfPref() === 'auto') { perf.auto = 'light'; applyPerf(); console.info('Lavagna lenta: effetti alleggeriti'); }
+  };
+  requestAnimationFrame(step);
+}
+applyPerf();
+setTimeout(measureFps, 8000);
+setInterval(measureFps, 60000);
 
 /* ---------- Schermo sempre acceso ---------- */
 let wakeLock = null;

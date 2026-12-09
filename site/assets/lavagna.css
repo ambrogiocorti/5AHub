@@ -22,7 +22,7 @@ textarea:focus,input:focus,select:focus{border-color:var(--aqua);outline:0}
 .rail-brand{display:grid;place-items:center;margin-bottom:clamp(4px,1vh,14px)}
 .rail-brand span{width:clamp(48px,3.6vw,70px);height:clamp(48px,3.6vw,70px);display:grid;place-items:center;border-radius:18px;background:#eaf2ff;color:#163053;font:800 clamp(18px,1.3vw,26px) var(--head);letter-spacing:-1px;position:relative}
 .rail-brand span:after{content:'';width:9px;height:9px;border-radius:99px;background:#28c6b4;position:absolute;top:9px;right:8px}
-.rail-btn{text-decoration:none;display:flex;flex-direction:column;align-items:center;gap:4px;padding:clamp(6px,1.1vh,14px) 4px;border-radius:18px;color:var(--soft);font-weight:700;font-size:clamp(11px,.72vw,15px);text-align:center;border:2px solid transparent;transition:background .15s,color .15s}
+.rail-btn{text-decoration:none;display:flex;flex-direction:column;align-items:center;gap:4px;padding:clamp(5px,.85vh,14px) 4px;border-radius:18px;color:var(--soft);font-weight:700;font-size:clamp(11px,.72vw,15px);text-align:center;border:2px solid transparent;transition:background .15s,color .15s}
 .rail-btn svg{width:clamp(24px,min(1.8vw,3.4vh),36px);height:clamp(24px,min(1.8vw,3.4vh),36px)}
 .rail-btn:hover{background:#12233b;color:#fff}
 .rail-btn.on{background:#1b3352;border-color:#2c4c72;color:#fff}
@@ -309,3 +309,32 @@ body.perf-min .decor{display:none}
 .app-tile img,.app-ph{width:64px;height:64px;border-radius:16px}
 .app-tile .app-ph{display:grid;overflow:visible;place-items:center;background:var(--aqua);color:#06251f;font:800 28px var(--head)}
 .app-tile span{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+
+/* ---------- Disegna ---------- */
+.wb{height:100%;display:flex;flex-direction:column;gap:10px;min-height:0}
+.wb-stage{position:relative;flex:1;min-height:0;border-radius:18px;overflow:hidden;background:#fff;touch-action:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;contain:strict;--u:1px}
+.wb-stage canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none}
+.wb-stage[data-bg=grid]{background-color:#fff;background-image:linear-gradient(rgba(37,99,235,.16) 1px,transparent 1px),linear-gradient(90deg,rgba(37,99,235,.16) 1px,transparent 1px);background-size:calc(var(--u)*48) calc(var(--u)*48)}
+.wb-stage[data-bg=lines]{background-color:#fff;background-image:linear-gradient(rgba(37,99,235,.18) 1px,transparent 1px);background-size:100% calc(var(--u)*48)}
+.wb-stage[data-bg=green]{background:#1f3d2c}
+.wb-stage[data-bg=black]{background:#0f141b}
+.wb-wait{position:absolute;inset:0;display:grid;place-items:center;color:#64748b;font:700 22px var(--head)}
+.wb-barbox{flex:none}
+.wb-bar{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:8px 10px}
+.wb-group{display:flex;align-items:center;gap:4px;padding:4px;border-radius:16px;background:var(--panel);border:1px solid var(--line)}
+.wb-btn{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;min-width:50px;height:60px;padding:0 4px;border:0;border-radius:12px;background:transparent;color:var(--soft);font:700 11px var(--head);cursor:pointer;touch-action:manipulation}
+.wb-btn.on{background:var(--aqua);color:#06251f}
+.wb-btn:disabled{opacity:.35}
+.wb-btn:not(:disabled):active{transform:scale(.94)}
+.wb-color{width:36px;height:36px;margin:0 1px;border-radius:50%;border:3px solid transparent;background:var(--c);box-shadow:inset 0 0 0 1px rgba(255,255,255,.25);cursor:pointer;touch-action:manipulation}
+.wb-color.on{border-color:var(--aqua);transform:scale(1.12)}
+.wb-size{width:42px;height:48px;display:grid;place-items:center;border:0;border-radius:12px;background:transparent;cursor:pointer;touch-action:manipulation}
+.wb-size i{display:block;border-radius:50%;background:var(--soft)}
+.wb-size.on{background:var(--panel-2);box-shadow:inset 0 0 0 2px var(--aqua)}
+.wb-size.on i{background:#fff}
+.wb-pn{min-width:54px;text-align:center;font:800 18px var(--head);color:#fff}
+body[data-view=disegna] .decor{display:none}
+body[data-view=disegna]{overscroll-behavior:none}
+body.wb-full .rail,body.wb-full .stage>.topline{display:none}
+body.wb-full .stage>.view{padding:8px}
+body.wb-full .board{grid-template-columns:minmax(0,1fr)}

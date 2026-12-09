@@ -224,6 +224,7 @@ function tone(freq, at, dur, vol = .25) {
 /* ---------- Icone ---------- */
 const P = {
   dash: '<rect x="3" y="4" width="18" height="16" rx="3"/><path d="M12 8v4l3 2"/>',
+  pen: '<path d="M4 20l4-1 11-11a2.1 2.1 0 0 0-3-3L5 16l-1 4Z"/><path d="M14 6l3 3"/>',
   draw: '<rect x="3" y="3" width="18" height="18" rx="4"/><circle cx="8.5" cy="8.5" r="1.3" fill="currentColor"/><circle cx="15.5" cy="15.5" r="1.3" fill="currentColor"/><circle cx="15.5" cy="8.5" r="1.3" fill="currentColor"/><circle cx="8.5" cy="15.5" r="1.3" fill="currentColor"/><circle cx="12" cy="12" r="1.3" fill="currentColor"/>',
   timer: '<circle cx="12" cy="13" r="8"/><path d="M12 9v4l2.5 2.5M9 2h6M19 5l1.5 1.5"/>',
   groups: '<circle cx="8" cy="8" r="3"/><circle cx="17" cy="9" r="2.5"/><path d="M2 20c0-3.3 2.7-6 6-6s6 2.7 6 6M14 15.5c.9-.6 1.9-.9 3-.9 2.8 0 5 2.2 5 5"/>',
@@ -249,6 +250,7 @@ const icon = (n, s = 24) => `<svg width="${s}" height="${s}" viewBox="0 0 24 24"
 /* ---------- Navigazione ---------- */
 const VIEWS = [
   ['dash', 'dash', 'Schermo', 'Orologio, campanella e impegni della classe'],
+  ['disegna', 'pen', 'Disegna', 'Scrivi e disegna con penna o dita'],
   ['estrai', 'draw', 'Estrai', 'Estrattore equo per le interrogazioni'],
   ['timer', 'timer', 'Timer', 'Conto alla rovescia'],
   ['verifica', 'exam', 'Verifica', 'Modalità verifica'],
@@ -902,8 +904,13 @@ function saveStudents() {
 }
 
 /* ---------- Tabelle viste ---------- */
-const VIEW_HTML = {dash: dashHTML, estrai: drawHTML, timer: timerHTML, verifica: examHTML, gruppi: groupsHTML, ebook: ebookHTML, impostazioni: settingsHTML};
+const VIEW_HTML = {disegna: () => '<div id="wb-root" style="height:100%"></div>', dash: dashHTML, estrai: drawHTML, timer: timerHTML, verifica: examHTML, gruppi: groupsHTML, ebook: ebookHTML, impostazioni: settingsHTML};
 const MOUNT = {
+  disegna() {
+    const el = document.querySelector('#wb-root');
+    if (!el || !window.Disegna) return null;
+    return window.Disegna.mount(el);
+  },
   verifica() {
     document.body.classList.toggle('exam-mode', !!S.exam);
     examTick();

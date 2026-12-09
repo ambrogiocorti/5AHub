@@ -176,7 +176,15 @@ function refreshAfterSync() {
   const a = document.activeElement;
   if (rolling || studentsEdited || (a && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName) && a.closest('#board'))) { refreshPending = true; return; }
   refreshPending = false;
-  if (route === 'dash') render(); else rerenderView();
+  if (route === 'dash') {
+    // Aggiorna i soli dati della dashboard: il calendario Google resta montato e non ricarica l'iframe.
+    tick();
+    const now = new Date();
+    const today = document.querySelector('#d-today'); if (today) today.innerHTML = todayHTML(now);
+    const count = document.querySelector('#d-count'); if (count) count.innerHTML = countdownsHTML();
+    const tests = document.querySelector('#d-tests'); if (tests) tests.innerHTML = testsHTML();
+    fitAgenda();
+  } else rerenderView();
 }
 function autostartInfo() { try { return JSON.parse(BRIDGE.autostartInfo()); } catch { return {enabled: false, allowed: false}; } }
 function syncStatusText() {
@@ -240,7 +248,6 @@ const icon = (n, s = 24) => `<svg width="${s}" height="${s}" viewBox="0 0 24 24"
 /* ---------- Navigazione ---------- */
 const VIEWS = [
   ['dash', 'dash', 'Schermo', 'Orologio, campanella e impegni della classe'],
-  ['disegna', 'pen', 'Disegna', 'Lavagna per scrivere e disegnare'],
   ['estrai', 'draw', 'Estrai', 'Estrattore equo per le interrogazioni'],
   ['timer', 'timer', 'Timer', 'Conto alla rovescia'],
   ['verifica', 'exam', 'Verifica', 'Modalità verifica'],
@@ -279,7 +286,8 @@ async function loadBackgrounds() {
   if (now !== shownBg && (route === 'dash' || route === 'impostazioni')) render();
 }
 function bgVideo(bg) {
-  return `<video class="bg-video" src="${BG_DIR}${esc(bg.file)}" ${bg.poster ? `poster="${BG_DIR}${esc(bg.poster)}"` : ''} autoplay ${bgMuted ? 'muted' : ''} loop playsinline preload="auto" tabindex="-1"></video><div class="bg-shade"></div>`;
+  // Non precaricare l'intero video: lascia banda e memoria al calendario e all'interfaccia.
+  return `<video class="bg-video" src="${BG_DIR}${esc(bg.file)}" ${bg.poster ? `poster="${BG_DIR}${esc(bg.poster)}"` : ''} autoplay ${bgMuted ? 'muted' : ''} loop playsinline preload="metadata" tabindex="-1"></video><div class="bg-shade"></div>`;
 }
 // Controlli del video: muto all'avvio; l'audio si attiva senza uscire dalla schermata.
 let bgMuted = true;
@@ -307,7 +315,7 @@ function shell() {
   return `<div class="board">
   <nav class="rail" aria-label="Strumenti">
     <div class="rail-brand"><span>5A</span></div>
-    ${VIEWS.slice(0, 7).map(([r, ic, t]) => `<button class="rail-btn ${route === r ? 'on' : ''}" data-go="${r}" ${route === r ? 'aria-current="page"' : ''}>${icon(ic)}${t}</button>`).join('')}
+    ${VIEWS.filter(([r]) => r !== 'impostazioni').map(([r, ic, t]) => `<button class="rail-btn ${route === r ? 'on' : ''}" data-go="${r}" ${route === r ? 'aria-current="page"' : ''}>${icon(ic)}${t}</button>`).join('')}
     ${BRIDGE ? `<button class="rail-btn" data-act="open-browser">${icon('globe')}Browser</button>` : ''}
     <div class="rail-space"></div>
     <button class="rail-btn ${route === 'impostazioni' ? 'on' : ''}" data-go="impostazioni">${icon('settings')}Impostazioni</button>
@@ -331,6 +339,8 @@ function render() {
   document.title = (VIEWS.find(v => v[0] === route)[2]) + ' · Lavagna 5AHub';
   cleanup = MOUNT[route]?.() || null;
   tick(); timerPaint(); fitAgenda();
+  if (route === 'dash') mountAgenda();
+  resumeDecor();
 }
 function rerenderView() { if (cleanup) { try { cleanup(); } catch {} } document.querySelector('#view').innerHTML = VIEW_HTML[route](); cleanup = MOUNT[route]?.() || null; tick(); timerPaint(); }
 
@@ -489,8 +499,29 @@ function dashHTML() {
     <div class="dash-right">
       <div class="panel"><h2>Oggi</h2><div id="d-today">${todayHTML(new Date())}</div></div>
       <div class="panel"><h2>Verifiche in arrivo</h2><div id="d-tests">${testsHTML()}</div></div>
-      <div class="panel agenda"><h2>Prossimi impegni</h2><div class="frame" id="d-agenda">${url ? `<iframe title="Prossimi impegni della classe" src="${esc(url)}" referrerpolicy="strict-origin-when-cross-origin"></iframe>` : '<div class="empty">Calendario non configurato.</div>'}</div></div>
+      <div class="panel agenda"><h2>Prossimi impegni</h2><div class="frame" id="d-agenda">${url ? '<div class="calendar-loading">Caricamento calendario…</div>' : '<div class="empty">Calendario non configurato.</div>'}</div></div>
     </div></div>`;
+}
+function mountAgenda() {
+  const box = document.querySelector('#d-agenda');
+  if (!box) return;
+  const url = agendaUrl();
+  if (!url) { box.innerHTML = '<div class="empty">Calendario non configurato.</div>'; return; }
+  let frame = box.querySelector('iframe');
+  if (!frame) {
+    frame = document.createElement('iframe');
+    frame.title = 'Prossimi impegni della classe';
+    frame.loading = 'lazy';
+    frame.referrerPolicy = 'strict-origin-when-cross-origin';
+    frame.dataset.src = '';
+    box.replaceChildren(frame);
+  }
+  // Imposta src solo quando l'URL cambia: gli aggiornamenti della dashboard non riavviano Google Calendar.
+  if (frame.dataset.src === url) return;
+  frame.dataset.src = url;
+  const start = () => { if (frame.isConnected && frame.dataset.src === url) frame.src = url; };
+  if (typeof requestIdleCallback === 'function') requestIdleCallback(start, {timeout: 1800});
+  else setTimeout(start, 250);
 }
 async function loadRemote() {
   if (!db) return;
@@ -500,8 +531,7 @@ async function loadRemote() {
       const next = (src.data || []).filter(x => x.calendar_id && /^#[0-9a-f]{6}$/i.test(x.color));
       if (JSON.stringify(next) !== JSON.stringify(calendarSources)) {
         calendarSources = next;
-        const frame = document.querySelector('#d-agenda iframe');
-        if (frame) frame.src = agendaUrl();
+        mountAgenda();
       }
     }
   } catch (e) { console.warn('Dati del portale non disponibili', e); }
@@ -833,14 +863,8 @@ function saveStudents() {
 }
 
 /* ---------- Tabelle viste ---------- */
-const VIEW_HTML = {disegna: () => '<div id="wb-root" style="height:100%"></div>', dash: dashHTML, estrai: drawHTML, timer: timerHTML, verifica: examHTML, gruppi: groupsHTML, ebook: ebookHTML, impostazioni: settingsHTML};
+const VIEW_HTML = {dash: dashHTML, estrai: drawHTML, timer: timerHTML, verifica: examHTML, gruppi: groupsHTML, ebook: ebookHTML, impostazioni: settingsHTML};
 const MOUNT = {
-  disegna() {
-    const el = document.querySelector('#wb-root');
-    if (!el || !window.Disegna) return null;
-    const ready = window.Disegna.mount(el);
-    return () => ready.then(stop => stop && stop());
-  },
   verifica() {
     document.body.classList.toggle('exam-mode', !!S.exam);
     examTick();
@@ -1027,15 +1051,16 @@ function makePart(t, fresh) {
   return p;
 }
 function decorFrame(t) {
-  decor.raf = requestAnimationFrame(decorFrame);
-  if (t - decor.last < 33) return;                                       // ~30 fps, leggero per la lavagna
-  decor.last = t;
   const {ctx, w, h} = decor, conf = DECOR[decor.theme];
-  // Sullo Schermo con il video di sfondo niente particelle: il video ha già la sua neve e la lavagna resta fluida.
-  if (route === 'disegna' || (route === 'dash' && !document.body.classList.contains('exam-mode') && document.querySelector('.bg-video'))) {
+  // Con il video attivo non serve animare un canvas vuoto: si ferma del tutto il ciclo RAF.
+  if (route === 'dash' && !document.body.classList.contains('exam-mode') && document.querySelector('.bg-video')) {
     if (!decor.idle) { ctx.clearRect(0, 0, w, h); decor.idle = true; }
+    decor.raf = 0;
     return;
   }
+  decor.raf = requestAnimationFrame(decorFrame);
+  if (t - decor.last < 40) return;                                       // ~25 fps, meno lavoro per la GPU
+  decor.last = t;
   decor.idle = false;
   ctx.clearRect(0, 0, w, h);
   for (const p of decor.parts) {
@@ -1049,6 +1074,16 @@ function decorFrame(t) {
     else { ctx.lineWidth = 1.5; ctx.beginPath(); ctx.arc(p.x, p.y, p.s, 0, 6.283); ctx.stroke(); ctx.globalAlpha = p.o * .5; ctx.beginPath(); ctx.arc(p.x - p.s / 3, p.y - p.s / 3, p.s / 4, 0, 6.283); ctx.fill(); }
   }
   ctx.globalAlpha = 1;
+}
+function resumeDecor() {
+  if (!decor.theme || decor.raf || !decor.parts.length || document.visibilityState === 'hidden') return;
+  if (route === 'dash' && !document.body.classList.contains('exam-mode') && document.querySelector('.bg-video')) {
+    if (decor.ctx && !decor.idle) decor.ctx.clearRect(0, 0, decor.w, decor.h);
+    decor.idle = true;
+    return;
+  }
+  decor.idle = false;
+  decor.raf = requestAnimationFrame(decorFrame);
 }
 function decorResize() {
   if (!decor.canvas) return;
@@ -1072,14 +1107,14 @@ function applyDecor() {
   document.body.appendChild(box);
   decor.canvas = box.querySelector('canvas'); decor.ctx = decor.canvas.getContext('2d');
   decorResize();
-  const n = Math.round(Math.min(90, Math.max(30, decor.w * decor.h / 26000)) * ({confetti: .8, bubbles: .45}[DECOR[t].kind] || 1));
+  const n = Math.round(Math.min(48, Math.max(18, decor.w * decor.h / 42000)) * ({confetti: .8, bubbles: .45}[DECOR[t].kind] || 1));
   decor.parts = Array.from({length: reduce ? 0 : n}, () => makePart(t, true));
   if (!reduce) decor.raf = requestAnimationFrame(decorFrame);
 }
 window.addEventListener('resize', () => { decorResize(); if (decor.theme) { const g = document.querySelector('#decor .garland'); if (g) g.outerHTML = garlandHTML(decor.theme); } });
 document.addEventListener('visibilitychange', () => {
   if (document.visibilityState === 'hidden') { cancelAnimationFrame(decor.raf); decor.raf = 0; }
-  else if (decor.theme && !decor.raf && decor.parts.length) decor.raf = requestAnimationFrame(decorFrame);
+  else resumeDecor();
 });
 
 /* ---------- Schermo sempre acceso ---------- */

@@ -122,7 +122,7 @@ class ProjectionService : Service() {
             .createPeerConnectionFactory()
         videoSource = factory!!.createVideoSource(false)
         capturer = ScreenCapturerAndroid(permissionData, object : MediaProjection.Callback() {
-            override fun onStop() { stopProjection() }
+            override fun onStop() { main.post { stopProjection() } }
         })
         surfaceHelper = SurfaceTextureHelper.create("5AHubScreenCapture", egl!!.eglBaseContext)
         capturer!!.initialize(surfaceHelper, this, videoSource!!.capturerObserver)

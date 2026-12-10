@@ -44,6 +44,7 @@ class ProjectionService : Service() {
     private var peerId = "a" + java.util.UUID.randomUUID().toString().replace("-", "").take(12)
     private var joined = false
     private var accepted = false
+    private var offerSent = false
     private var pc: PeerConnection? = null
     private var factory: PeerConnectionFactory? = null
     private var egl: EglBase? = null
@@ -230,7 +231,9 @@ class ProjectionService : Service() {
                 }
             }
             override fun onIceConnectionReceivingChange(receiving: Boolean) {}
-            override fun onIceGatheringChange(state: PeerConnection.IceGatheringState?) {}
+            override fun onIceGatheringChange(state: PeerConnection.IceGatheringState?) {
+                if (state == PeerConnection.IceGatheringState.COMPLETE) sendOfferOnce()
+            }
             override fun onIceCandidate(candidate: IceCandidate?) {
                 candidate ?: return
                 sendSignal(JSONObject().put("t", "ice").put("c", JSONObject()
@@ -254,12 +257,19 @@ class ProjectionService : Service() {
                 if (desc == null) return
                 pc?.setLocalDescription(object : SdpAdapter() {
                     override fun onSetSuccess() {
-                        sendSignal(JSONObject().put("t", "offer").put("sdp", desc.description))
+                        if (pc?.iceGatheringState() == PeerConnection.IceGatheringState.COMPLETE) sendOfferOnce()
                     }
                 }, desc)
             }
             override fun onCreateFailure(error: String?) { main.post { updateNotification("Errore WebRTC: $error") } }
         }, MediaConstraints())
+    }
+
+    private fun sendOfferOnce() {
+        if (offerSent) return
+        val local = pc?.localDescription ?: return
+        offerSent = true
+        sendSignal(JSONObject().put("t", "offer").put("sdp", local.description))
     }
 
     private fun stopProjection() {
@@ -277,7 +287,7 @@ class ProjectionService : Service() {
         factory?.dispose(); factory = null
         egl?.release(); egl = null
         socket?.close(1000, "stop"); socket = null
-        joined = false; accepted = false
+        joined = false; accepted = false; offerSent = false
         stopForeground(STOP_FOREGROUND_REMOVE)
         stopSelf()
     }

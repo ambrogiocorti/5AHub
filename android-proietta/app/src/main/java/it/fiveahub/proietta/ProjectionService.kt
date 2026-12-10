@@ -3,6 +3,7 @@ package it.fiveahub.proietta
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
+import android.app.PendingIntent
 import android.app.Service
 import android.content.Context
 import android.content.Intent
@@ -321,8 +322,12 @@ class ProjectionService : Service() {
 
     private fun notification(message: String): Notification {
         val builder = if (Build.VERSION.SDK_INT >= 26) Notification.Builder(this, CHANNEL_ID) else Notification.Builder(this)
+        val stopIntent = Intent(this, ProjectionService::class.java).setAction(ACTION_STOP)
+        val stopPending = PendingIntent.getService(this, 1, stopIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
         return builder.setSmallIcon(android.R.drawable.ic_menu_view)
             .setContentTitle("5AHub Proietta").setContentText(message)
+            .addAction(android.R.drawable.ic_media_pause, "Interrompi", stopPending)
             .setOngoing(true).build()
     }
 

@@ -246,20 +246,21 @@ class ProjectionService : Service() {
             override fun onSignalingChange(state: PeerConnection.SignalingState?) {}
             override fun onIceConnectionChange(state: PeerConnection.IceConnectionState?) {
                 if (state == PeerConnection.IceConnectionState.CONNECTED) main.post { updateNotification("Proiezione attiva") }
-                if (state == PeerConnection.IceConnectionState.FAILED || state == PeerConnection.IceConnectionState.DISCONNECTED) {
-                    main.post { updateNotification("Connessione video interrotta") }
+                if (state == PeerConnection.IceConnectionState.FAILED) {
+                    main.post { updateNotification("Connessione video non riuscita: controlla la rete e riprova") }
+                }
+                if (state == PeerConnection.IceConnectionState.DISCONNECTED) {
+                    main.post { updateNotification("Rete instabile: tentativo di ripristino…") }
                 }
             }
             override fun onIceConnectionReceivingChange(receiving: Boolean) {}
             override fun onIceGatheringChange(state: PeerConnection.IceGatheringState?) {
                 if (state == PeerConnection.IceGatheringState.COMPLETE) sendOfferOnce()
             }
-            override fun onIceCandidate(candidate: IceCandidate?) {
-                candidate ?: return
-                sendSignal(JSONObject().put("t", "ice").put("c", JSONObject()
-                    .put("sdpMid", candidate.sdpMid).put("sdpMLineIndex", candidate.sdpMLineIndex)
-                    .put("candidate", candidate.sdp)))
-            }
+            // Non inviamo candidati ICE prima dell'offerta: il ricevitore della Lavagna
+            // non ha ancora applicato la descrizione remota e scarterebbe quei candidati.
+            // L'offerta viene inviata solo a gathering completato e contiene già tutti i candidate.
+            override fun onIceCandidate(candidate: IceCandidate?) {}
             override fun onIceCandidatesRemoved(candidates: Array<out IceCandidate>?) {}
             override fun onAddStream(stream: MediaStream?) {}
             override fun onRemoveStream(stream: MediaStream?) {}

@@ -38,6 +38,7 @@ class ProjectionService : Service() {
 
     private val http = OkHttpClient.Builder().pingInterval(20, TimeUnit.SECONDS).build()
     private val refs = AtomicInteger(1)
+    private var joinRef = "0"
     private var socket: WebSocket? = null
     private var boardCode = ""
     private var senderName = "Dispositivo Android"
@@ -138,13 +139,16 @@ class ProjectionService : Service() {
         socket = http.newWebSocket(request, object : WebSocketListener() {
             override fun onOpen(webSocket: WebSocket, response: Response) {
                 val topic = "realtime:proietta-$boardCode"
+                joinRef = refs.getAndIncrement().toString()
                 val payload = JSONObject().put("config", JSONObject()
+                    .put("private", false)
                     .put("broadcast", JSONObject().put("ack", false).put("self", false))
-                    .put("presence", JSONObject().put("key", ""))
+                    .put("presence", JSONObject().put("enabled", false).put("key", ""))
                     .put("postgres_changes", JSONArray()))
                     .put("access_token", SUPABASE_KEY)
                 webSocket.send(JSONObject().put("topic", topic).put("event", "phx_join")
-                    .put("payload", payload).put("ref", refs.getAndIncrement().toString()).toString())
+                    .put("payload", payload).put("ref", refs.getAndIncrement().toString())
+                    .put("join_ref", joinRef).toString())
                 main.post { updateNotification("In attesa che la lavagna accetti…") }
             }
             override fun onMessage(webSocket: WebSocket, text: String) {
@@ -193,7 +197,7 @@ class ProjectionService : Service() {
         val body = JSONObject().put("type", "broadcast").put("event", "sig")
             .put("payload", JSONObject(message.toString()).put("from", peerId).put("to", "board"))
         socket?.send(JSONObject().put("topic", "realtime:proietta-$boardCode").put("event", "broadcast")
-            .put("payload", body).put("ref", refs.getAndIncrement().toString()).toString())
+            .put("payload", body).put("ref", refs.getAndIncrement().toString()).put("join_ref", joinRef).toString())
     }
 
     private fun handleSignal(message: JSONObject) {

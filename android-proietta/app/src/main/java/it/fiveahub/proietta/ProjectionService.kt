@@ -46,6 +46,8 @@ class ProjectionService : Service() {
     private var joined = false
     private var accepted = false
     private var offerSent = false
+    private var remoteDescriptionSet = false
+    private val pendingRemoteIce = mutableListOf<IceCandidate>()
     private var pc: PeerConnection? = null
     private var factory: PeerConnectionFactory? = null
     private var egl: EglBase? = null
@@ -213,10 +215,23 @@ class ProjectionService : Service() {
             "busy" -> { main.post { updateNotification("La lavagna sta già mostrando un altro dispositivo") }; stopProjection() }
             "answer" -> {
                 val sdp = SessionDescription(SessionDescription.Type.ANSWER, message.optString("sdp"))
-                pc?.setRemoteDescription(object : SdpAdapter() {}, sdp)
+                pc?.setRemoteDescription(object : SdpAdapter() {
+                    override fun onSetSuccess() {
+                        remoteDescriptionSet = true
+                        synchronized(pendingRemoteIce) {
+                            pendingRemoteIce.forEach { pc?.addIceCandidate(it) }
+                            pendingRemoteIce.clear()
+                        }
+                    }
+                    override fun onSetFailure(error: String?) {
+                        main.post { updateNotification("Risposta WebRTC non valida: $error") }
+                    }
+                }, sdp)
             }
             "ice" -> message.optJSONObject("c")?.let { c ->
-                pc?.addIceCandidate(IceCandidate(c.optString("sdpMid"), c.optInt("sdpMLineIndex"), c.optString("candidate")))
+                val candidate = IceCandidate(c.optString("sdpMid"), c.optInt("sdpMLineIndex"), c.optString("candidate"))
+                if (remoteDescriptionSet) pc?.addIceCandidate(candidate)
+                else synchronized(pendingRemoteIce) { pendingRemoteIce.add(candidate) }
             }
             "bye" -> stopProjection()
         }
@@ -291,7 +306,7 @@ class ProjectionService : Service() {
         factory?.dispose(); factory = null
         egl?.release(); egl = null
         socket?.close(1000, "stop"); socket = null
-        joined = false; accepted = false; offerSent = false
+        joined = false; accepted = false; offerSent = false; remoteDescriptionSet = false; pendingRemoteIce.clear()
         if (Build.VERSION.SDK_INT >= 24) stopForeground(STOP_FOREGROUND_REMOVE) else stopForeground(true)
         stopSelf()
     }

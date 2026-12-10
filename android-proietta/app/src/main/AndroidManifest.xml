@@ -7,6 +7,7 @@
     <application
         android:allowBackup="false"
         android:label="5AHub Proietta"
+        android:icon="@drawable/ic_proietta"
         android:theme="@android:style/Theme.Material.Light.NoActionBar"
         android:usesCleartextTraffic="false">
         <activity

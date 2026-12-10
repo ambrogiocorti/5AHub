@@ -270,7 +270,8 @@ class ProjectionService : Service() {
                 if (newState == PeerConnection.PeerConnectionState.CONNECTED) main.post { updateNotification("Proiezione attiva") }
             }
         }) ?: run { stopProjection(); return }
-        val track = videoTrack ?: run { stopProjection(); return }\n        pc?.addTrack(track, listOf("5ahub-screen"))
+        val track = videoTrack ?: run { stopProjection(); return }
+        pc?.addTrack(track, listOf("5ahub-screen"))
         pc?.createOffer(object : SdpAdapter() {
             override fun onCreateSuccess(desc: SessionDescription?) {
                 if (desc == null) return

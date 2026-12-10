@@ -288,7 +288,7 @@ class ProjectionService : Service() {
         egl?.release(); egl = null
         socket?.close(1000, "stop"); socket = null
         joined = false; accepted = false; offerSent = false
-        if (Build.VERSION.SDK_INT >= 24) stopForeground(STOP_FOREGROUND_REMOVE) else @Suppress("DEPRECATION") stopForeground(true)
+        if (Build.VERSION.SDK_INT >= 24) stopForeground(STOP_FOREGROUND_REMOVE) else stopForeground(true)
         stopSelf()
     }
 

@@ -47,6 +47,7 @@ function send(m) { try { st.ch?.send({type: 'broadcast', event: 'sig', payload: 
 
 async function getStream(kind) {
   if (kind === 'screen') {
+    if (inLavagnaApp) throw new DOMException('La condivisione dello schermo è disponibile solo nell’app 5AHub Proietta.', 'NotSupportedError');
     if (!window.isSecureContext) throw new DOMException('La condivisione dello schermo richiede HTTPS.', 'NotAllowedError');
     if (typeof navigator.mediaDevices?.getDisplayMedia !== 'function') throw new DOMException('Il browser non supporta la condivisione dello schermo.', 'NotSupportedError');
     // Deve essere chiamata direttamente dal gesto dell'utente: non spostare questa chiamata

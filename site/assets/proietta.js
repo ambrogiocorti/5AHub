@@ -24,7 +24,7 @@ const q = new URLSearchParams(location.search).get('c');
 if (q) codeIn.value = q.replace(/\D/g, '').replace(/(\d{3})(\d{3})/, '$1 $2');
 try { nameIn.value = localStorage.getItem('5ahub.proietta.name') || ''; } catch {}
 codeIn.addEventListener('input', () => { const d = codeIn.value.replace(/\D/g, '').slice(0, 6); codeIn.value = d.length > 3 ? d.slice(0, 3) + ' ' + d.slice(3) : d; });
-const screenSupported = window.isSecureContext && typeof navigator.mediaDevices?.getDisplayMedia === 'function';
+const inLavagnaApp = /5AHubLavagna\\//.test(navigator.userAgent);\nconst screenSupported = !inLavagnaApp && window.isSecureContext && typeof navigator.mediaDevices?.getDisplayMedia === 'function';
 if (!screenSupported) {
   $('#screen').disabled = true;
   $('#screen').title = !window.isSecureContext

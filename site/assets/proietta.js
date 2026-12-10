@@ -24,7 +24,16 @@ const q = new URLSearchParams(location.search).get('c');
 if (q) codeIn.value = q.replace(/\D/g, '').replace(/(\d{3})(\d{3})/, '$1 $2');
 try { nameIn.value = localStorage.getItem('5ahub.proietta.name') || ''; } catch {}
 codeIn.addEventListener('input', () => { const d = codeIn.value.replace(/\D/g, '').slice(0, 6); codeIn.value = d.length > 3 ? d.slice(0, 3) + ' ' + d.slice(3) : d; });
-if (!navigator.mediaDevices?.getDisplayMedia) { $('#screen').disabled = true; $('#screen').title = 'Questo dispositivo non può condividere lo schermo: usa un computer'; }
+const screenSupported = window.isSecureContext && typeof navigator.mediaDevices?.getDisplayMedia === 'function';
+if (!screenSupported) {
+  $('#screen').disabled = true;
+  $('#screen').title = !window.isSecureContext
+    ? 'La condivisione richiede una connessione HTTPS.'
+    : 'La condivisione dello schermo non è supportata da questo browser.';
+  status(!window.isSecureContext
+    ? 'La condivisione dello schermo richiede HTTPS.'
+    : 'Questo browser non permette di condividere lo schermo. Su computer prova Chrome, Edge o Firefox aggiornato; su iPhone serve Safari su iOS 27 o successivo.', true);
+}
 if (!navigator.mediaDevices?.getUserMedia) $('#camera').disabled = true;
 
 function status(t, err) { const s = $('#status'); s.textContent = t; s.classList.toggle('err', !!err); }
@@ -32,7 +41,15 @@ function send(m) { try { st.ch?.send({type: 'broadcast', event: 'sig', payload: 
 
 async function getStream(kind) {
   if (kind === 'screen') {
-    const s = await navigator.mediaDevices.getDisplayMedia({video: {frameRate: {ideal: 30, max: 30}, width: {max: 1920}, height: {max: 1080}}, audio: true});
+    if (!window.isSecureContext) throw new DOMException('La condivisione dello schermo richiede HTTPS.', 'NotAllowedError');
+    if (typeof navigator.mediaDevices?.getDisplayMedia !== 'function') throw new DOMException('Il browser non supporta la condivisione dello schermo.', 'NotSupportedError');
+    // Deve essere chiamata direttamente dal gesto dell'utente: non spostare questa chiamata
+    // dietro timer, richieste di rete o altre attese.
+    const s = await navigator.mediaDevices.getDisplayMedia({
+      video: {frameRate: {ideal: 30, max: 30}, width: {max: 1920}, height: {max: 1080}},
+      audio: true
+    });
+    if (!s.getVideoTracks().length) { s.getTracks().forEach(t => t.stop()); throw new Error('Il browser non ha restituito un flusso video.'); }
     s.getVideoTracks().forEach(t => { try { t.contentHint = 'detail'; } catch {} });
     return s;
   }
@@ -48,7 +65,17 @@ async function start(kind) {
   try { localStorage.setItem('5ahub.proietta.name', nameIn.value.trim()); } catch {}
   await stop(false);
   try { st.stream = await getStream(kind); }
-  catch (e) { status(e.name === 'NotAllowedError' ? 'Permesso negato: consenti la condivisione e riprova.' : 'Impossibile avviare: ' + e.message, true); return; }
+  catch (e) {
+    const messages = {
+      NotAllowedError: 'Condivisione annullata o permesso negato. Premi di nuovo e autorizza la cattura dello schermo.',
+      NotSupportedError: 'Questo browser non supporta la condivisione dello schermo. Su iPhone usa Safari aggiornato (iOS 27 o successivo); su computer un browser desktop aggiornato.',
+      InvalidStateError: 'Torna alla scheda di 5AHub e riprova: la condivisione deve partire mentre la pagina è attiva.',
+      NotReadableError: 'Il sistema non riesce ad acquisire lo schermo. Chiudi eventuali altre registrazioni e riprova.',
+      SecurityError: 'La condivisione è bloccata dalle impostazioni di sicurezza del browser.'
+    };
+    status(messages[e.name] || ('Impossibile avviare la condivisione: ' + (e.message || e.name)), true);
+    return;
+  }
   st.kind = kind;
   getIce();
   $('#preview').srcObject = st.stream; document.body.classList.add('live');

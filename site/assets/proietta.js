@@ -24,15 +24,21 @@ const q = new URLSearchParams(location.search).get('c');
 if (q) codeIn.value = q.replace(/\D/g, '').replace(/(\d{3})(\d{3})/, '$1 $2');
 try { nameIn.value = localStorage.getItem('5ahub.proietta.name') || ''; } catch {}
 codeIn.addEventListener('input', () => { const d = codeIn.value.replace(/\D/g, '').slice(0, 6); codeIn.value = d.length > 3 ? d.slice(0, 3) + ' ' + d.slice(3) : d; });
-const screenSupported = window.isSecureContext && typeof navigator.mediaDevices?.getDisplayMedia === 'function';
+const inLavagnaApp = /5AHubLavagna\//.test(navigator.userAgent);
+const screenSupported = !inLavagnaApp && window.isSecureContext && typeof navigator.mediaDevices?.getDisplayMedia === 'function';
 if (!screenSupported) {
   $('#screen').disabled = true;
-  $('#screen').title = !window.isSecureContext
-    ? 'La condivisione richiede una connessione HTTPS.'
-    : 'La condivisione dello schermo non è supportata da questo browser.';
-  status(!window.isSecureContext
-    ? 'La condivisione dello schermo richiede HTTPS.'
-    : 'Questo browser non permette di condividere lo schermo. Su computer prova Chrome, Edge o Firefox aggiornato; su iPhone serve Safari su iOS 27 o successivo.', true);
+  if (inLavagnaApp) $('#screen').hidden = true;
+  $('#screen').title = inLavagnaApp
+    ? 'La condivisione dello schermo è disponibile solo nell’app 5AHub Proietta.'
+    : !window.isSecureContext
+      ? 'La condivisione richiede una connessione HTTPS.'
+      : 'La condivisione dello schermo non è supportata da questo browser.';
+  status(inLavagnaApp
+    ? 'Per condividere lo schermo usa l’app separata 5AHub Proietta.'
+    : !window.isSecureContext
+      ? 'La condivisione dello schermo richiede HTTPS.'
+      : 'Questo browser non permette di condividere lo schermo. Su computer prova Chrome, Edge o Firefox aggiornato; su iPhone serve Safari su iOS 27 o successivo.', true);
 }
 if (!navigator.mediaDevices?.getUserMedia) $('#camera').disabled = true;
 
@@ -41,6 +47,7 @@ function send(m) { try { st.ch?.send({type: 'broadcast', event: 'sig', payload: 
 
 async function getStream(kind) {
   if (kind === 'screen') {
+    if (inLavagnaApp) throw new DOMException('La condivisione dello schermo è disponibile solo nell’app 5AHub Proietta.', 'NotSupportedError');
     if (!window.isSecureContext) throw new DOMException('La condivisione dello schermo richiede HTTPS.', 'NotAllowedError');
     if (typeof navigator.mediaDevices?.getDisplayMedia !== 'function') throw new DOMException('Il browser non supporta la condivisione dello schermo.', 'NotSupportedError');
     // Deve essere chiamata direttamente dal gesto dell'utente: non spostare questa chiamata

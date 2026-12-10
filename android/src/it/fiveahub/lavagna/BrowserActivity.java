@@ -256,7 +256,7 @@ public class BrowserActivity extends Activity {
     }
 
     private void applyUA() {
-        web.getSettings().setUserAgentString(desktop ? desktopUA : mobileUA);
+        web.getSettings().setUserAgentString((desktop ? desktopUA : mobileUA) + " 5AHubLavagna/1.6");
         deskBtn.setText(desktop ? "Desktop" : "Mobile");
     }
 

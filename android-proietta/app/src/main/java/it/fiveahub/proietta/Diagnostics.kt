@@ -26,7 +26,7 @@ import java.util.Locale
  * (Impostazioni → Registro errori), con modello del telefono e versione di Android.
  */
 object Diagnostics {
-    const val APP = "proietta 1.2"
+    const val APP = "proietta 1.3"
     private const val TAG = "5AHubProietta"
     private const val LOG_URL = "https://jpnisxmmhmrfyhicwtbh.supabase.co/rest/v1/rpc/hub_board_log"
     private const val KEY = "sb_publishable_L7atuy2_4B1IDpnchNsGqA_Ig7HU_HD"

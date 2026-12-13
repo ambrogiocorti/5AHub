@@ -49,6 +49,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        Diagnostics.install(this)
         window.statusBarColor = Color.rgb(9, 18, 35)
         window.navigationBarColor = Color.rgb(9, 18, 35)
         if (Build.VERSION.SDK_INT >= 23) window.decorView.systemUiVisibility = 0

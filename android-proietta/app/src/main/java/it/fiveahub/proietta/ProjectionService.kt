@@ -164,6 +164,8 @@ class ProjectionService : Service() {
         } catch (e: Exception) { Diagnostics.step("ice non disponibili: ${e.message}") }
     }
 
+    private fun perm(name: String) = checkSelfPermission(name) == android.content.pm.PackageManager.PERMISSION_GRANTED
+
     /** Dimensioni di cattura: lato lungo ≤ 1280, entrambi i lati multipli di 16. */
     private fun captureSize(): Pair<Int, Int> {
         val wm = getSystemService(Context.WINDOW_SERVICE) as WindowManager
@@ -176,6 +178,7 @@ class ProjectionService : Service() {
     }
 
     private fun startCapture(permissionData: Intent) {
+        Diagnostics.step("permessi rete: stato=${perm("android.permission.ACCESS_NETWORK_STATE")}, wifi=${perm("android.permission.ACCESS_WIFI_STATE")}")
         PeerConnectionFactory.initialize(PeerConnectionFactory.InitializationOptions.builder(applicationContext).createInitializationOptions())
         val e = EglBase.create().also { egl = it }
         factory = PeerConnectionFactory.builder()
@@ -385,10 +388,13 @@ class ProjectionService : Service() {
         p.createOffer(object : SdpAdapter() {
             override fun onCreateSuccess(desc: SessionDescription?) {
                 if (desc == null) return
+                Diagnostics.step("offerta creata")
                 onRtc("offerta") {
                     val cur = pc ?: return@onRtc
+                    Diagnostics.step("applico la descrizione locale (inizia la ricerca di rete)")
                     cur.setLocalDescription(object : SdpAdapter() {
                         override fun onSetSuccess() {
+                            Diagnostics.step("descrizione locale applicata")
                             onRtc("invio offerta") {
                                 val local = pc?.localDescription ?: return@onRtc
                                 sendSignal(JSONObject().put("t", "offer").put("sdp", local.description))

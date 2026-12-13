@@ -64,6 +64,18 @@ Dalla versione 1.5:
 
 Per aggiornare un'app già installata serve la stessa chiave di firma (keystore): altrimenti va disinstallata prima, e i dati della lavagna si perdono (esporta prima il backup dalle impostazioni).
 
+### App Android separata: 5AHub Proietta
+
+La cartella `android-proietta/` contiene l'app mittente per telefoni e tablet Android, separata dall'app **Lavagna 5A**. Usa `MediaProjection` per acquisire lo schermo intero e un servizio in primo piano di tipo `mediaProjection` per mantenere la condivisione attiva quando si passa ad altre app. Il flusso video viene inviato con WebRTC e usa lo stesso canale Supabase Realtime `proietta-CODICE` della lavagna.
+
+- Package: `it.fiveahub.proietta`; nome: **5AHub Proietta**.
+- La richiesta di autorizzazione Android viene mostrata a ogni nuova sessione; Android 14+ non consente di riutilizzare il token MediaProjection.
+- L'app Lavagna non include il servizio MediaProjection e non può avviare la cattura dello schermo. La sua scheda «Proietta» resta solo ricevitore.
+- Build locale: da `android-proietta/` esegui `gradle :app:assembleDebug` con JDK 17 e Android SDK.
+- Build automatica: GitHub Actions → **Build 5AHub Proietta Android**. L'APK di test è disponibile come artifact `5AHub-Proietta-debug` per 30 giorni.
+
+L'APK generato dalla CI è una build debug per test. Prima di distribuirlo stabilmente occorre configurare una chiave di firma release e verificare la connessione su dispositivi Android reali e su reti differenti.
+
 ### Addobbi
 
 La lavagna si addobba da sola in base alla festività vicina: **Natale** (1° dicembre – Epifania: neve e lucine), **Carnevale** (fino al sabato grasso ambrosiano: coriandoli e bandierine), **Pasqua** (le due settimane prima fino al martedì dopo Pasquetta: petali e bandierine pastello), **Estate** (20 maggio – 15 settembre: sole e bolle). La data di Pasqua è calcolata per ogni anno. Dalle Impostazioni si può scegliere un tema fisso o nessuno; durante la modalità verifica gli addobbi sono nascosti.

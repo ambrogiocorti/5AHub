@@ -1336,7 +1336,7 @@ window.lavagnaWake = () => { restForce = false; if (!shouldRest(new Date())) set
 /* ---------- Proietta: schermo del PC o fotocamera del telefono via WebRTC ---------- */
 // Segnalazione con Supabase Realtime (canale «proietta-CODICE»); il video va diretto
 // dal dispositivo alla lavagna. La lavagna mostra un codice e accetta ogni richiesta.
-const proj = {code: '', ch: null, pc: null, peer: null, pending: null, el: null};
+const proj = {code: '', ch: null, pc: null, peer: null, pending: null, el: null, ice: [], offerQ: null, wait: 0};
 const PJ_ICE = [{urls: ['stun:stun.cloudflare.com:3478', 'stun:stun.l.google.com:19302']}];
 // Server STUN + relay TURN (dalla funzione lavagna-appunti): con il relay la proiezione funziona
 // anche se il dispositivo è su un'altra rete o con i dati mobili.
@@ -1389,13 +1389,24 @@ async function projSignal(m) {
     }
     if (resting) { restWakeUntil = Date.now() + 30 * 60e3; setResting(false); }
   } else if (m.from !== proj.peer) return;
-  else if (m.t === 'offer' && proj.pc) {
-    await proj.pc.setRemoteDescription({type: 'offer', sdp: m.sdp});
-    const ans = await proj.pc.createAnswer();
-    await proj.pc.setLocalDescription(ans);
-    projSend({t: 'answer', to: proj.peer, sdp: ans.sdp});
-  } else if (m.t === 'ice' && proj.pc && m.c) { try { await proj.pc.addIceCandidate(m.c); } catch {} }
+  else if (m.t === 'offer') {
+    // L'offerta può arrivare mentre la lavagna prepara ancora la connessione: si tiene da parte.
+    if (!proj.pc) { proj.offerQ = m; return; }
+    await projAnswer(m);
+  } else if (m.t === 'ice' && m.c) {
+    // Candidati arrivati prima dell'offerta: in coda, si applicano dopo.
+    if (!proj.pc || !proj.pc.remoteDescription) proj.ice.push(m.c);
+    else { try { await proj.pc.addIceCandidate(m.c); } catch {} }
+  }
   else if (m.t === 'bye') projStop(false);
+}
+async function projAnswer(m) {
+  const pc = proj.pc;
+  await pc.setRemoteDescription({type: 'offer', sdp: m.sdp});
+  const ans = await pc.createAnswer();
+  await pc.setLocalDescription(ans);
+  projSend({t: 'answer', to: proj.peer, sdp: ans.sdp});
+  for (const c of proj.ice.splice(0)) { try { await pc.addIceCandidate(c); } catch {} }
 }
 async function projAccept() {
   const m = proj.pending; if (!m) return;
@@ -1415,15 +1426,25 @@ async function projAccept() {
   let lost = 0;
   pc.onconnectionstatechange = () => {
     const st = pc.connectionState;
-    if (st === 'connected') { clearTimeout(lost); projStatus('Proiezione in corso'); }
+    if (st === 'connected') { clearTimeout(lost); clearTimeout(proj.wait); projStatus('Proiezione in corso'); }
     else if (st === 'failed') { reportError('proietta', 'Connessione WebRTC non riuscita', m.kind || ''); projStop(true); projStatus(pjIce.relay ? 'Connessione non riuscita: riprova; se capita spesso, la rete blocca anche il relay.' : 'Connessione non riuscita: il relay per reti diverse non è ancora configurato (vedi README).', true); }
     else if (st === 'disconnected') { lost = setTimeout(() => { if (pc.connectionState !== 'connected') projStop(true); }, 6000); }
   };
   projSend({t: 'accept', to: proj.peer});
+  if (proj.offerQ && proj.offerQ.from === proj.peer) { const o = proj.offerQ; proj.offerQ = null; projAnswer(o).catch(e => reportError('proietta', e.message, e.stack)); }
+  // Se dopo 35 s non arriva il video, lo si dice (con il motivo nel registro errori) invece di restare in attesa.
+  clearTimeout(proj.wait);
+  proj.wait = setTimeout(() => {
+    if (!proj.pc || proj.pc.connectionState === 'connected') return;
+    reportError('proietta', 'Nessun video dopo 35 s', `stato ${proj.pc.connectionState}, ice ${proj.pc.iceConnectionState}, offerta ${proj.pc.remoteDescription ? 'ricevuta' : 'mai arrivata'}, relay ${pjIce.relay}, ${m.kind || ''}`);
+    projStop(true);
+    projStatus(proj.pc === null ? 'Il dispositivo non ha inviato il video. Riprova; se succede ancora, controlla Impostazioni → Registro errori.' : '', true);
+  }, 35000);
   projStatus('Collegamento in corso…');
 }
 function projReject() { if (proj.pending) projSend({t: 'reject', to: proj.pending.from}); proj.pending = null; const a = document.querySelector('#pj-ask'); if (a) a.hidden = true; }
 function projStop(notify) {
+  clearTimeout(proj.wait); proj.ice = []; proj.offerQ = null;
   if (notify && proj.peer) projSend({t: 'bye', to: proj.peer});
   try { proj.pc?.close(); } catch {}
   proj.pc = null; proj.peer = null;

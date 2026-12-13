@@ -1200,7 +1200,7 @@ window.lavagnaUploadNotes = async b64 => {
 
 /* ---------- Registro errori a distanza (Supabase → private.hub_board_errors) ---------- */
 const errq = {queue: [], sent: 0, seen: new Set(), timer: 0};
-function deviceInfo() { const a = BRIDGE ? autostartInfo() : {}; return a.device ? `${a.device} · Android ${a.android}` : navigator.userAgent.slice(0, 120); }
+function deviceInfo() { const a = BRIDGE ? autostartInfo() : {}; const cv = (navigator.userAgent.match(/Chrome\/(\d+)/) || [])[1]; return a.device ? `${a.device} · Android ${a.android}${cv ? ' · WebView ' + cv : ''}` : navigator.userAgent.slice(0, 120); }
 function reportError(kind, message, detail) {
   const key = kind + '|' + String(message).slice(0, 160);
   if (errq.seen.has(key) || errq.sent + errq.queue.length >= 30) return;     // niente doppioni, max 30 per sessione
@@ -1222,7 +1222,7 @@ window.addEventListener('unhandledrejection', e => reportError('promessa', e.rea
 let hbLast = performance.now();
 setInterval(() => {
   const now = performance.now(), late = now - hbLast - 1000; hbLast = now;
-  if (late > 2500 && document.visibilityState === 'visible' && !resting) reportError('blocco', `Pagina ferma per ${(late / 1000).toFixed(1)} s`, `fps ${perf.fps}`);
+  if (late > 2500 && late < 60000 && document.visibilityState === 'visible' && !resting) reportError('blocco', `Pagina ferma per ${(late / 1000).toFixed(1)} s`, `fps ${perf.fps}`);
 }, 1000);
 function takeAppCrashes() { if (!BRIDGE?.takeCrashes) return; try { JSON.parse(BRIDGE.takeCrashes()).forEach(c => reportError('app', c.message, new Date(c.at).toISOString())); } catch {} }
 setTimeout(takeAppCrashes, 5000);
@@ -1336,7 +1336,14 @@ window.lavagnaWake = () => { restForce = false; if (!shouldRest(new Date())) set
 /* ---------- Proietta: schermo del PC o fotocamera del telefono via WebRTC ---------- */
 // Segnalazione con Supabase Realtime (canale «proietta-CODICE»); il video va diretto
 // dal dispositivo alla lavagna. La lavagna mostra un codice e accetta ogni richiesta.
-const proj = {code: '', ch: null, pc: null, peer: null, pending: null, el: null, ice: [], offerQ: null, wait: 0};
+const proj = {code: '', ch: null, pc: null, peer: null, pending: null, el: null, ice: [], offerQ: null, wait: 0, log: [], t0: 0, kind: ''};
+function pjLog(msg) { if (proj.log.length < 40) proj.log.push(`${((performance.now() - proj.t0) / 1000).toFixed(1)}s ${msg}`); }
+function pjFlush(outcome) {
+  if (!proj.log.length) return;
+  const text = proj.log.join('\n'); proj.log = [];
+  errq.seen.delete('proietta|Sessione: ' + outcome);   // ogni sessione va nel registro
+  reportError('proietta', 'Sessione: ' + outcome, `${proj.kind || ''} · relay ${pjIce.relay}\n${text}`);
+}
 const PJ_ICE = [{urls: ['stun:stun.cloudflare.com:3478', 'stun:stun.l.google.com:19302']}];
 // Server STUN + relay TURN (dalla funzione lavagna-appunti): con il relay la proiezione funziona
 // anche se il dispositivo è su un'altra rete o con i dati mobili.
@@ -1391,41 +1398,54 @@ async function projSignal(m) {
   } else if (m.from !== proj.peer) return;
   else if (m.t === 'offer') {
     // L'offerta può arrivare mentre la lavagna prepara ancora la connessione: si tiene da parte.
-    if (!proj.pc) { proj.offerQ = m; return; }
+    if (!proj.pc) { proj.offerQ = m; pjLog('offerta in anticipo: in coda'); return; }
     await projAnswer(m);
   } else if (m.t === 'ice' && m.c) {
     // Candidati arrivati prima dell'offerta: in coda, si applicano dopo.
     if (!proj.pc || !proj.pc.remoteDescription) proj.ice.push(m.c);
     else { try { await proj.pc.addIceCandidate(m.c); } catch {} }
   }
-  else if (m.t === 'bye') projStop(false);
+  else if (m.t === 'bye') { pjLog('il dispositivo ha chiuso'); projStop(false); }
 }
 async function projAnswer(m) {
   const pc = proj.pc;
+  pjLog('offerta ricevuta (' + ((m.sdp || '').match(/a=rtpmap:\d+ [A-Za-z0-9]+/g) || []).slice(0, 4).map(x => x.split(' ')[1]).join(',') + ')');
   await pc.setRemoteDescription({type: 'offer', sdp: m.sdp});
   const ans = await pc.createAnswer();
   await pc.setLocalDescription(ans);
   projSend({t: 'answer', to: proj.peer, sdp: ans.sdp});
+  pjLog(`risposta inviata, ${proj.ice.length} candidati in coda`);
   for (const c of proj.ice.splice(0)) { try { await pc.addIceCandidate(c); } catch {} }
 }
 async function projAccept() {
   const m = proj.pending; if (!m) return;
   proj.pending = null; proj.peer = m.from;
+  proj.t0 = performance.now(); proj.log = []; proj.kind = m.kind || ''; pjLog('accettato');
   document.querySelector('#pj-ask').hidden = true;
   projStatus('Collegamento in corso…');
   const ice = await projIce();
+  pjLog(`server ICE: ${ice.length}, relay ${pjIce.relay}`);
   if (proj.peer !== m.from) return;
   const pc = proj.pc = new RTCPeerConnection({iceServers: ice});
-  pc.onicecandidate = e => { if (e.candidate) projSend({t: 'ice', to: proj.peer, c: e.candidate.toJSON()}); };
   pc.ontrack = e => {
+    pjLog('traccia video ricevuta');
     const v = document.querySelector('#pj-video'); if (!v) return;
+    v.onplaying = () => pjLog(`video in riproduzione ${v.videoWidth}x${v.videoHeight}`);
     v.srcObject = e.streams[0] || new MediaStream([e.track]);
     v.play().catch(() => {});
     document.querySelector('#pj-wait').hidden = true; document.querySelector('#pj-live').hidden = false;
   };
   let lost = 0;
+  const isUp = () => pc.connectionState === 'connected' || pc.iceConnectionState === 'connected' || pc.iceConnectionState === 'completed';
+  pc.oniceconnectionstatechange = () => { pjLog('ice ' + pc.iceConnectionState); if (isUp()) { clearTimeout(lost); clearTimeout(proj.wait); } };
+  pc.onicecandidate = e => {
+    if (!e.candidate) return;
+    const c = e.candidate.toJSON ? e.candidate.toJSON() : {candidate: e.candidate.candidate, sdpMid: e.candidate.sdpMid, sdpMLineIndex: e.candidate.sdpMLineIndex};
+    projSend({t: 'ice', to: proj.peer, c});
+  };
   pc.onconnectionstatechange = () => {
     const st = pc.connectionState;
+    pjLog('connessione ' + st);
     if (st === 'connected') { clearTimeout(lost); clearTimeout(proj.wait); projStatus('Proiezione in corso'); }
     else if (st === 'failed') { reportError('proietta', 'Connessione WebRTC non riuscita', m.kind || ''); projStop(true); projStatus(pjIce.relay ? 'Connessione non riuscita: riprova; se capita spesso, la rete blocca anche il relay.' : 'Connessione non riuscita: il relay per reti diverse non è ancora configurato (vedi README).', true); }
     else if (st === 'disconnected') { lost = setTimeout(() => { if (pc.connectionState !== 'connected') projStop(true); }, 6000); }
@@ -1435,7 +1455,7 @@ async function projAccept() {
   // Se dopo 35 s non arriva il video, lo si dice (con il motivo nel registro errori) invece di restare in attesa.
   clearTimeout(proj.wait);
   proj.wait = setTimeout(() => {
-    if (!proj.pc || proj.pc.connectionState === 'connected') return;
+    if (!proj.pc || isUp() || document.querySelector('#pj-video')?.videoWidth) return;
     reportError('proietta', 'Nessun video dopo 35 s', `stato ${proj.pc.connectionState}, ice ${proj.pc.iceConnectionState}, offerta ${proj.pc.remoteDescription ? 'ricevuta' : 'mai arrivata'}, relay ${pjIce.relay}, ${m.kind || ''}`);
     projStop(true);
     projStatus(proj.pc === null ? 'Il dispositivo non ha inviato il video. Riprova; se succede ancora, controlla Impostazioni → Registro errori.' : '', true);
@@ -1444,6 +1464,7 @@ async function projAccept() {
 }
 function projReject() { if (proj.pending) projSend({t: 'reject', to: proj.pending.from}); proj.pending = null; const a = document.querySelector('#pj-ask'); if (a) a.hidden = true; }
 function projStop(notify) {
+  if (proj.peer) pjFlush(document.querySelector('#pj-video')?.videoWidth ? 'video mostrato' : 'senza video');
   clearTimeout(proj.wait); proj.ice = []; proj.offerQ = null;
   if (notify && proj.peer) projSend({t: 'bye', to: proj.peer});
   try { proj.pc?.close(); } catch {}

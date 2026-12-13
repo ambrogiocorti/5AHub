@@ -179,9 +179,10 @@ class ProjectionService : Service() {
         PeerConnectionFactory.initialize(PeerConnectionFactory.InitializationOptions.builder(applicationContext).createInitializationOptions())
         val e = EglBase.create().also { egl = it }
         factory = PeerConnectionFactory.builder()
-            // Niente VP8 Intel né H264 High: profili che su alcuni encoder hardware si bloccano.
-            .setVideoEncoderFactory(DefaultVideoEncoderFactory(e.eglBaseContext, false, false))
-            .setVideoDecoderFactory(DefaultVideoDecoderFactory(e.eglBaseContext))
+            // Solo VP8 software: creando l'offerta WebRTC chiedeva al telefono i codificatori hardware
+            // e su alcuni Android recenti (es. moto g85, Android 16) questo chiudeva l'app (crash nativo).
+            .setVideoEncoderFactory(Vp8EncoderFactory())
+            .setVideoDecoderFactory(Vp8DecoderFactory())
             .createPeerConnectionFactory()
         val source = factory!!.createVideoSource(true).also { videoSource = it }   // true = contenuto «schermo»
         val cap = ScreenCapturerAndroid(permissionData, object : MediaProjection.Callback() {
@@ -369,12 +370,15 @@ class ProjectionService : Service() {
         }) ?: throw IllegalStateException("PeerConnection non creata")
         pc = p
         val track = videoTrack ?: throw IllegalStateException("Nessuna traccia video")
-        val sender = p.addTrack(track, listOf("5ahub-screen"))
+        // Solo invio: il telefono non riceve video, quindi niente decodificatori da preparare.
+        val transceiver = p.addTransceiver(track, RtpTransceiver.RtpTransceiverInit(
+            RtpTransceiver.RtpTransceiverDirection.SEND_ONLY, listOf("5ahub-screen")))
+        val sender = transceiver.sender
         // Testo leggibile: si sacrificano i fotogrammi, non la nitidezza.
         try {
             val params = sender.parameters
             params.degradationPreference = RtpParameters.DegradationPreference.MAINTAIN_RESOLUTION
-            params.encodings.firstOrNull()?.maxBitrateBps = 3_500_000
+            params.encodings.firstOrNull()?.maxBitrateBps = 2_500_000
             sender.setParameters(params)
         } catch (e: Exception) { Diagnostics.step("parametri video non applicati: ${e.message}") }
         Diagnostics.step("peer creato, creo l'offerta")
@@ -482,6 +486,21 @@ class ProjectionService : Service() {
         rtc.shutdown()
         super.onDestroy()
     }
+}
+
+/** Codificatore VP8 software di WebRTC, senza interrogare MediaCodec (vedi startCapture). */
+class Vp8EncoderFactory : VideoEncoderFactory {
+    private val sw = SoftwareVideoEncoderFactory()
+    override fun createEncoder(info: VideoCodecInfo): VideoEncoder? = sw.createEncoder(info)
+    override fun getSupportedCodecs(): Array<VideoCodecInfo> =
+        sw.supportedCodecs.filter { it.name.equals("VP8", ignoreCase = true) }.toTypedArray()
+}
+
+class Vp8DecoderFactory : VideoDecoderFactory {
+    private val sw = SoftwareVideoDecoderFactory()
+    override fun createDecoder(info: VideoCodecInfo): VideoDecoder? = sw.createDecoder(info)
+    override fun getSupportedCodecs(): Array<VideoCodecInfo> =
+        sw.supportedCodecs.filter { it.name.equals("VP8", ignoreCase = true) }.toTypedArray()
 }
 
 open class SdpAdapter : SdpObserver {

@@ -126,6 +126,7 @@ class ProjectionService : Service() {
         onRtc("avvio") {
             boardCode = code; senderName = name
             Diagnostics.step("avvio, codice ${code.take(3)}***")
+            Diagnostics.report("proietta", "Telefono: avvio condivisione", "")
             loadIceServers()
             startCapture(data)
             connectSignaling()
@@ -279,6 +280,7 @@ class ProjectionService : Service() {
                 accepted = true
                 helloRunnable?.let { main.removeCallbacks(it) }
                 Diagnostics.step("accettato dalla lavagna")
+                Diagnostics.report("proietta", "Telefono: accettato dalla lavagna", Diagnostics.stepsText())
                 notify("Lavagna collegata · avvio video…")
                 createOffer()
             }
@@ -339,6 +341,7 @@ class ProjectionService : Service() {
                         PeerConnection.PeerConnectionState.CONNECTED -> {
                             connectTimeout?.let { main.removeCallbacks(it) }
                             notify("Proiezione attiva · puoi usare altre app")
+                            Diagnostics.report("proietta", "Telefono: video collegato", Diagnostics.stepsText())
                         }
                         PeerConnection.PeerConnectionState.DISCONNECTED -> notify("Rete instabile: ripristino…")
                         PeerConnection.PeerConnectionState.FAILED -> {
@@ -417,6 +420,7 @@ class ProjectionService : Service() {
         if (stopped) return
         stopped = true
         Diagnostics.step("stop")
+        Diagnostics.report("proietta", "Telefono: fine sessione", Diagnostics.stepsText())
         helloRunnable?.let { main.removeCallbacks(it) }
         heartbeat?.let { main.removeCallbacks(it) }
         connectTimeout?.let { main.removeCallbacks(it) }

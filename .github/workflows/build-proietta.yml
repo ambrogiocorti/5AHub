@@ -23,8 +23,16 @@ jobs:
       - name: Install Android SDK packages
         run: sdkmanager "platforms;android-35" "build-tools;35.0.0"
       - name: Build debug APK
-        run: gradle --no-daemon :app:assembleDebug
         working-directory: android-proietta
+        shell: bash
+        # Fino a 3 tentativi: i server delle librerie a volte rispondono «Too Many Requests».
+        run: |
+          for i in 1 2 3; do
+            gradle --no-daemon :app:assembleDebug && exit 0
+            echo "::warning::Tentativo $i non riuscito, riprovo tra $((i * 30)) secondi"
+            sleep $((i * 30))
+          done
+          exit 1
       - uses: actions/upload-artifact@v4
         with:
           name: 5AHub-Proietta-debug

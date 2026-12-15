@@ -1,6 +1,6 @@
 {
-  "versionCode": 7,
-  "versionName": "1.6",
+  "versionCode": 8,
+  "versionName": "1.7",
   "apk": "app/Lavagna-5A.apk",
-  "note": "Aggiornamento con un tocco, riposo a fine giornata con sveglia, foto e PDF in Disegna, registro errori."
+  "note": "App per tutte le classi: configurazione dall'amministratore, nessun elenco di nomi incluso."
 }

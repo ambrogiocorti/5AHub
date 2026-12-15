@@ -15,6 +15,21 @@ android {
         versionName = "1.4"
     }
 
+    // Firma fissa (facoltativa) per l'APK distribuito da 5ahub.it: con i Secrets PROIETTA_KEYSTORE_B64,
+    // PROIETTA_KEYSTORE_PASSWORD e PROIETTA_KEY_ALIAS ogni nuova versione si installa sopra la precedente.
+    // Senza, si usa la chiave di debug del runner (cambia a ogni build: per aggiornare va disinstallata l'app).
+    val ksFile = System.getenv("PROIETTA_KEYSTORE_FILE")?.let { file(it) }?.takeIf { it.exists() }
+    if (ksFile != null) {
+        signingConfigs {
+            getByName("debug") {
+                storeFile = ksFile
+                storePassword = System.getenv("PROIETTA_KEYSTORE_PASSWORD")
+                keyAlias = System.getenv("PROIETTA_KEY_ALIAS") ?: "proietta"
+                keyPassword = System.getenv("PROIETTA_KEYSTORE_PASSWORD")
+            }
+        }
+    }
+
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17

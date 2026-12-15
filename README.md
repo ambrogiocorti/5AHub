@@ -210,3 +210,20 @@ Considera solo gli eventi da oggi in poi: quelli passati non vengono più sincro
    ```
    e dopo qualche secondo `select content from net._http_response order by created desc limit 3;` mostra l'elenco (`list`).
 3. Se l'elenco è giusto, rilancia la prima query con `'{"action":"duplicates","confirm":true}'`. Gli eventi eliminati restano 30 giorni nel cestino di Google Calendar.
+
+## Lavagna per più classi
+
+La stessa lavagna (`lavagna.html`) serve più classi, con lo stesso database e senza domini nuovi.
+
+- **Classe del dispositivo**: `lavagna.html?classe=4b` (resta salvata), oppure Impostazioni → Classe → «Passa a questa classe». Senza scelta è la 5A, con i dati e le chiavi di sempre.
+- **Dati per classe** (database, con il codice lavagna della classe): studenti, campanelle, orario, conti alla rovescia, estrazioni, gruppi, verifica in corso e profilo (`profile`: nome, anno, colore, video caricato, Google Calendar, giorni senza lezione in più).
+- **Calendario**: la 5A usa Notion per le verifiche; le altre classi incollano il link pubblico del loro Google Calendar. La funzione `lavagna-appunti?ics=` legge gli eventi; quelli con «Verifica» o «Interrogazione» nel titolo vanno in «Verifiche in arrivo».
+- **Video**: ogni classe carica il suo (MP4/WebM, max 50 MB) nella cartella pubblica `sfondi/<classe>/`. In `sfondi.json` il campo `classi` limita un video ad alcune classi.
+- **Amministratore**: il codice amministratore (`database/lavagna_classi.sql`) apre tutte le classi. Da Impostazioni → Amministratore si creano le classi, si cambiano i codici lavagna e si eliminano; il registro errori mostra tutte le classi.
+- **Installazione**: scrivi il codice amministratore in `database/lavagna_classi.sql`, eseguilo nel SQL Editor, poi crea le classi dalle Impostazioni. Finché il file non è eseguito, la 5A funziona come prima.
+
+## App 5AHub Proietta (telefono Android)
+
+- La scheda **Proietta** della lavagna mostra in basso a destra un QR per scaricare l'app. Il link viene da `site/app/proietta.json`: `apk` (ora) oppure `playStore` (quando c'è, ha la precedenza).
+- La pubblicazione del sito copia in `site/app/5AHub-Proietta.apk` l'ultima build riuscita su main (workflow «Build 5AHub Proietta Android»), e si ripete a ogni nuova build.
+- **Firma fissa** (facoltativa, consigliata): con i Secrets `PROIETTA_KEYSTORE_B64`, `PROIETTA_KEYSTORE_PASSWORD` e `PROIETTA_KEY_ALIAS` ogni nuova versione si installa sopra la precedente. Senza, ogni build ha una firma diversa e per aggiornare l'app va disinstallata.

@@ -52,7 +52,7 @@ public class MainActivity extends Activity {
     private static final String HOST = "5ahub.it";
     private static final String START = "https://5ahub.it/lavagna.html";
 
-    static final int VERSION_CODE = 7;
+    static final int VERSION_CODE = 8;
     private static final int PICK_FILE = 41;
 
     private WebView web;
@@ -98,7 +98,7 @@ public class MainActivity extends Activity {
         s.setCacheMode(WebSettings.LOAD_DEFAULT);
         s.setTextZoom(100);
         s.setAllowFileAccess(false);
-        s.setUserAgentString(s.getUserAgentString() + " 5AHubLavagna/1.6");
+        s.setUserAgentString(s.getUserAgentString() + " 5AHubLavagna/1.7");
 
         web.setWebViewClient(new WebViewClient() {
             @Override
@@ -300,7 +300,7 @@ public class MainActivity extends Activity {
                         .put("home", isHome())
                         .put("android", Build.VERSION.RELEASE).put("sdk", Build.VERSION.SDK_INT)
                         .put("device", Build.MANUFACTURER + " " + Build.MODEL)
-                        .put("version", "1.6").toString();
+                        .put("version", "1.7").toString();
             } catch (Exception e) { return "{}"; }
         }
         @JavascriptInterface public void setAutostart(boolean on) { prefs(MainActivity.this).edit().putBoolean("autostart", on).apply(); }

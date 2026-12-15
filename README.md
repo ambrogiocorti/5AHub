@@ -215,12 +215,13 @@ Considera solo gli eventi da oggi in poi: quelli passati non vengono più sincro
 
 La stessa lavagna (`lavagna.html`) serve più classi, con lo stesso database e senza domini nuovi.
 
-- **Classe del dispositivo**: `lavagna.html?classe=4b` (resta salvata), oppure Impostazioni → Classe → «Passa a questa classe». Senza scelta è la 5A, con i dati e le chiavi di sempre.
-- **Dati per classe** (database, con il codice lavagna della classe): studenti, campanelle, orario, conti alla rovescia, estrazioni, gruppi, verifica in corso e profilo (`profile`: nome, anno, colore, video caricato, Google Calendar, giorni senza lezione in più).
-- **Calendario**: la 5A usa Notion per le verifiche; le altre classi incollano il link pubblico del loro Google Calendar. La funzione `lavagna-appunti?ics=` legge gli eventi; quelli con «Verifica» o «Interrogazione» nel titolo vanno in «Verifiche in arrivo».
+- **Configurazione solo dall'amministratore**: una lavagna nuova mostra «Configura questa lavagna». Inserisci il codice amministratore, scegli o crei la classe, e la lavagna riceve una **chiave sua** valida solo per quella classe. Il codice amministratore non resta sulla lavagna; la lavagna non può cambiare classe e le sue impostazioni non hanno sezioni di amministrazione.
+- **Pannello riservato** `gestione.html` (non collegato dal sito, escluso dai motori di ricerca): classi (crea, rinomina, elimina), riepilogo di ogni classe, lavagne collegate con «Scollega», registro errori di tutte le classi. Il codice resta solo nella scheda e si cancella dopo 30 minuti di inattività.
+- **Dati per classe**: studenti, campanelle, orario, conti alla rovescia, estrazioni, gruppi, verifica in corso e profilo (nome, anno, colore, video caricato, Google Calendar, giorni senza lezione in più), modificabili dalle Impostazioni della lavagna di quella classe.
+- **Calendario**: la 5A usa Notion per le verifiche; le altre classi incollano il link pubblico del loro Google Calendar. Gli eventi con «Verifica» o «Interrogazione» nel titolo vanno in «Verifiche in arrivo».
 - **Video**: ogni classe carica il suo (MP4/WebM, max 50 MB) nella cartella pubblica `sfondi/<classe>/`. In `sfondi.json` il campo `classi` limita un video ad alcune classi.
-- **Amministratore**: il codice amministratore (`database/lavagna_classi.sql`) apre tutte le classi. Da Impostazioni → Amministratore si creano le classi, si cambiano i codici lavagna e si eliminano; il registro errori mostra tutte le classi.
-- **Installazione**: scrivi il codice amministratore in `database/lavagna_classi.sql`, eseguilo nel SQL Editor, poi crea le classi dalle Impostazioni. Finché il file non è eseguito, la 5A funziona come prima.
+- **5A**: le lavagne già collegate con il codice lavagna della 5A continuano a funzionare come prima.
+- **Installazione**: scrivi il codice amministratore in `database/lavagna_classi.sql` ed eseguilo nel SQL Editor; poi esegui `database/lavagna_dispositivi.sql`.
 
 ## App 5AHub Proietta (telefono Android)
 

@@ -3,8 +3,14 @@ on:
   push:
     branches: [main]
   workflow_dispatch:
+  # Quando l'app 5AHub Proietta viene ricompilata su main, il sito si ripubblica con il nuovo APK.
+  workflow_run:
+    workflows: ["Build 5AHub Proietta Android"]
+    branches: [main]
+    types: [completed]
 permissions:
   contents: read
+  actions: read
   pages: write
   id-token: write
 concurrency:
@@ -15,10 +21,26 @@ jobs:
   # è già registrato quando parte la pubblicazione, evitando l'errore
   # "No artifacts named github-pages were found for this workflow run".
   build:
+    # Dopo una build dell'app si ripubblica solo se la build è riuscita.
+    if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
     runs-on: ubuntu-latest
     steps:
       - name: Scarica il repository
         uses: actions/checkout@v4
+      - name: Aggiungi l'APK di 5AHub Proietta (ultima build riuscita su main)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          RUN=$(gh run list --repo "$GITHUB_REPOSITORY" --workflow build-proietta.yml --branch main --status success --limit 1 --json databaseId --jq '.[0].databaseId' || true)
+          if [ -z "$RUN" ]; then echo "::warning::Nessuna build di 5AHub Proietta: il QR non funzionerà finché non c'è"; exit 0; fi
+          mkdir -p /tmp/apk
+          if gh run download "$RUN" --repo "$GITHUB_REPOSITORY" --name 5AHub-Proietta-debug --dir /tmp/apk; then
+            cp /tmp/apk/*.apk site/app/5AHub-Proietta.apk
+            ls -la site/app/
+          else
+            echo "::warning::APK della build $RUN non scaricabile (scaduto?): ricompila l'app"
+          fi
       - name: Configura Pages
         uses: actions/configure-pages@v5
       - name: Carica il sito

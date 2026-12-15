@@ -392,3 +392,30 @@ body.pj-full .pj-live{border-radius:0}
 .err-row[open] .err-msg{white-space:normal}
 .err-detail{padding:0 14px 12px;color:var(--soft);font-size:14px}
 .err-detail pre{white-space:pre-wrap;word-break:break-word;margin:8px 0 0;font-size:12px;color:#cfe0f7;background:#081322;border-radius:8px;padding:8px}
+
+/* ---------- Classe (Impostazioni) ---------- */
+.class-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px 14px;margin-top:1em}
+.class-grid label,.panel label.wide{display:flex;flex-direction:column;gap:6px;color:var(--soft);font-size:14px}
+.class-grid .wide{grid-column:1/-1}
+.panel label.wide textarea{min-height:4.5em}
+.swatch{width:34px;height:34px;border-radius:50%;border:3px solid transparent;background:var(--c);cursor:pointer;padding:0}
+.swatch.sel{border-color:#fff;box-shadow:0 0 0 2px var(--c)}
+.class-more{margin-top:1.2em}
+.class-more summary{cursor:pointer;color:var(--aqua);font-weight:700}
+.adm-list{display:flex;flex-direction:column;gap:6px;margin-top:1em}
+.adm-row{display:flex;flex-wrap:wrap;align-items:center;gap:6px 12px;padding:10px 12px;border:1px solid var(--line);border-radius:12px}
+.adm-row>b{min-width:90px}
+.adm-acts{margin-left:auto;display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.adm-acts input{width:180px}
+#c-cal-status.err{color:#ff8a8a}
+
+/* ---------- Proietta: popup app per telefono ---------- */
+.pj-app{position:absolute;right:16px;bottom:16px;z-index:4;display:flex;gap:14px;align-items:center;max-width:440px;padding:14px 18px 14px 14px;background:var(--panel);border:1px solid var(--line);border-radius:20px;box-shadow:0 10px 30px rgba(0,0,0,.35)}
+.pj-app-qr{width:120px;height:120px;flex:none;background:#fff;border-radius:12px;padding:6px}
+.pj-app-qr svg{width:100%;height:100%;display:block}
+.pj-app-txt{display:flex;flex-direction:column;gap:4px;min-width:0}
+.pj-app-txt b{font:800 17px/1.25 var(--head);color:#fff}
+.pj-app-txt span{color:var(--soft);font-size:13px;line-height:1.4}
+.pj-app-x{position:absolute;top:6px;right:8px;width:28px;height:28px;border:0;background:transparent;color:var(--soft);font-size:22px;line-height:1;cursor:pointer;border-radius:50%}
+.pj-app-x:hover{background:rgba(255,255,255,.08)}
+.pj-app-open{position:absolute;right:16px;bottom:16px;z-index:4}

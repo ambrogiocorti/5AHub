@@ -5,7 +5,23 @@
 'use strict';
 const config = window.HUB_CONFIG || {};
 const root = document.querySelector('#board');
-const STORE = '5ahub.board.v1';
+/* ---------- Classe di questa lavagna ----------
+   Ogni classe ha i suoi dati (orario, studenti, video, tema, calendario…) nello stesso database.
+   La classe si sceglie da Impostazioni → Classe oppure aprendo lavagna.html?classe=4b; resta salvata
+   sul dispositivo. Senza scelta è la 5A (come prima: stesse chiavi di salvataggio). */
+const CLASS_KEY = '5ahub.board.class';
+const CLS = (() => {
+  const ok = c => /^[a-z0-9-]{1,20}$/.test(c || '');
+  let c = '';
+  try {
+    const q = (new URLSearchParams(location.search).get('classe') || '').toLowerCase();
+    if (ok(q)) { c = q; localStorage.setItem(CLASS_KEY, q); }
+    else c = (localStorage.getItem(CLASS_KEY) || '').toLowerCase();
+  } catch {}
+  return ok(c) ? c : '5a';
+})();
+const IS5A = CLS === '5a';
+const STORE = IS5A ? '5ahub.board.v1' : `5ahub.board.v1:${CLS}`;
 const LIVE = /^https:\/\/[a-z0-9.-]+\.supabase\.co$/i.test(config.supabaseUrl || '') && Boolean(config.supabasePublishableKey);
 const db = (LIVE && window.supabase?.createClient) ? window.supabase.createClient(config.supabaseUrl, config.supabasePublishableKey, {auth: {persistSession: false, autoRefreshToken: false}}) : null;
 const IN_APP = /5AHubLavagna\//.test(navigator.userAgent); // aperta dall'app Android (già a schermo intero)
@@ -58,20 +74,25 @@ const DEFAULTS = {
   ],
   exam: null,             // modalità verifica in corso: {subject, start, end} (ISO)
   rest: {on: true, after: 30, before: 20},   // riposo: minuti dopo l'ultima ora / prima della prima
+  profile: {},           // classe: nome, anno, calendario Google, colore, video, giorni senza lezione in più
 };
+// Le altre classi partono con orario vuoto e solo i conti alla rovescia della scuola.
+if (!IS5A) {
+  DEFAULTS.timetable = {};
+  DEFAULTS.countdowns = [{name: 'Vacanze di Natale', date: '2026-12-23'}, {name: 'Fine della scuola', date: '2027-06-08'}];
+}
 // Giorni senza lezione 2026/27 (calendario della classe). Estremi inclusi.
 const NO_SCHOOL = [
   {name: 'Ponte dell\'Immacolata', from: '2026-12-07', to: '2026-12-08'},
   {name: 'Vacanze di Natale', from: '2026-12-23', to: '2027-01-06'},
   {name: 'Carnevale', from: '2027-02-12', to: '2027-02-12'},
-  {name: 'Gita', from: '2027-03-16', to: '2027-03-19'},
   {name: 'Vacanze di Pasqua', from: '2027-03-25', to: '2027-03-31'},
   {name: 'Festa della Repubblica', from: '2027-06-02', to: '2027-06-02'},
   {name: 'Vacanze estive', from: '2027-06-09', to: '2027-09-13'}
 ];
 function noSchool(d) {
   const k = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-  return NO_SCHOOL.find(h => k >= h.from && k <= h.to) || null;
+  return NO_SCHOOL.find(h => k >= h.from && k <= h.to) || profile().extraOff.find(h => k >= h.from && k <= h.to) || null;
 }
 // Campanelle ufficiali 2026/27: le materie già inserite restano, spostate sulla stessa ora di lezione
 // (1ª ora → 1ª ora, ecc.), perché con i nuovi intervalli cambiano le posizioni delle righe.
@@ -102,23 +123,56 @@ const S = load();
 try { if ((JSON.parse(localStorage.getItem(STORE) || '{}').scheduleVersion || 0) !== S.scheduleVersion && localStorage.getItem(STORE)) localStorage.setItem(STORE, JSON.stringify(S)); } catch {}
 function save() { try { localStorage.setItem(STORE, JSON.stringify(S)); } catch {} markDirty(); }
 
+/* ---------- Profilo della classe (sincronizzato: campo «profile») ---------- */
+const ACCENTS = [['#3dd4c2', 'Acqua'], ['#4f86f0', 'Blu'], ['#b48cf2', 'Viola'], ['#5ccf7a', 'Verde'], ['#f59b42', 'Arancio'], ['#f27ab8', 'Rosa'], ['#f5c542', 'Giallo'], ['#ef5b5b', 'Rosso']];
+function profile() {
+  const p = (S && S.profile) || {};
+  return {
+    name: String(p.name || (IS5A ? (config.className || '5A') : (sync.className || CLS.toUpperCase()))).slice(0, 24),
+    year: String(p.year || config.academicYear || ''),
+    calendar: (typeof p.calendar === 'string' && p.calendar.trim()) ? p.calendar.trim() : (IS5A ? (config.googleCalendarEmbed || '') : ''),
+    accent: ACCENTS.some(a => a[0] === p.accent) ? p.accent : '',
+    video: p.video && /^https:\/\//.test(p.video.url || '') ? p.video : null,
+    extraOff: Array.isArray(p.extraOff) ? p.extraOff.filter(h => h && /^\d{4}-\d{2}-\d{2}$/.test(h.from) && /^\d{4}-\d{2}-\d{2}$/.test(h.to))
+      : (IS5A ? [{name: 'Gita', from: '2027-03-16', to: '2027-03-19'}] : [])
+  };
+}
+function setProfile(patch) { S.profile = {...(S.profile || {}), ...patch}; save(); }
+// ID di un Google Calendar da: indirizzo di incorporamento, link pubblico, link iCal o ID.
+function calendarIdOf(raw) {
+  let v = String(raw || '').trim();
+  try {
+    if (/^https?:\/\//.test(v)) { const u = new URL(v); v = u.searchParams.get('src') || u.searchParams.get('cid') || decodeURIComponent((u.pathname.match(/\/ical\/([^/]+)\//) || [])[1] || ''); }
+    v = decodeURIComponent(v);
+  } catch { return ''; }
+  return /^[A-Za-z0-9._%+-]{1,120}@[A-Za-z0-9.-]{3,80}$/.test(v) ? v : '';
+}
+function applyAccent() {
+  const a = profile().accent;
+  if (a) document.documentElement.style.setProperty('--aqua', a); else document.documentElement.style.removeProperty('--aqua');
+}
+
 /* ---------- Sincronizzazione tra dispositivi (database/lavagna_sync.sql) ----------
    Con il codice lavagna, le impostazioni condivise vengono lette e scritte nel database
    (funzioni hub_board_load / hub_board_save). Il codice resta solo su questo dispositivo. */
-const PIN_KEY = '5ahub.board.pin';
+const PIN_KEY = IS5A ? '5ahub.board.pin' : `5ahub.board.pin:${CLS}`;
 const SYNC_FIELDS = {students: 'students', bells: 'bells', timetable: 'timetable', scheduleVersion: 'schedule_version',
   countdowns: 'countdowns', bg: 'bg', drawn: 'drawn', history: 'history', absent: 'absent', exam: 'exam',
-  lastGroups: 'last_groups', groupMode: 'group_mode', groupN: 'group_n'};
+  lastGroups: 'last_groups', groupMode: 'group_mode', groupN: 'group_n', profile: 'profile'};
 const sync = {pin: (() => { try { return localStorage.getItem(PIN_KEY) || ''; } catch { return ''; } })(),
-  error: '', at: null, snap: {}, dirty: new Set(), timer: 0, busy: false, ready: false};
+  error: '', at: null, snap: {}, dirty: new Set(), timer: 0, busy: false, ready: false, className: '', admin: false};
 const snapOf = f => JSON.stringify(S[f] ?? null);
+let legacyDb = false;   // database senza le classi (lavagna_classi.sql non ancora eseguito)
 async function rpc(name, body) {
+  // 5A con il database vecchio: stesse funzioni senza il parametro della classe.
+  if (legacyDb && body && body.p_class === '5a') { body = {...body}; delete body.p_class; }
   const key = config.supabasePublishableKey;
   const r = await fetch(config.supabaseUrl.replace(/\/$/, '') + '/rest/v1/rpc/' + name, {
     method: 'POST', cache: 'no-store', body: JSON.stringify(body),
     headers: {apikey: key, 'Content-Type': 'application/json', ...(String(key).startsWith('eyJ') ? {Authorization: 'Bearer ' + key} : {})}
   });
-  if (r.status === 404) throw Error('Funzioni di sincronizzazione non ancora installate nel database');
+  if (r.status === 404 && body && body.p_class === '5a') { legacyDb = true; return rpc(name, body); }
+  if (r.status === 404) throw Error(IS5A ? 'Funzioni di sincronizzazione non ancora installate nel database' : 'Classi non ancora installate nel database: esegui database/lavagna_classi.sql');
   if (!r.ok) throw Error('Errore del database (' + r.status + ')');
   return r.json();
 }
@@ -134,7 +188,7 @@ async function pushSync() {
   const fields = [...sync.dirty]; const payload = {};
   fields.forEach(f => { payload[SYNC_FIELDS[f]] = S[f] ?? null; });
   try {
-    const r = await rpc('hub_board_save', {p_pin: sync.pin, p_state: payload});
+    const r = await rpc('hub_board_save', {p_pin: sync.pin, p_state: payload, p_class: CLS});
     if (!r.ok) throw Error(r.error || 'Salvataggio non riuscito');
     fields.forEach(f => { sync.snap[f] = JSON.stringify(payload[SYNC_FIELDS[f]]); if (snapOf(f) === sync.snap[f]) sync.dirty.delete(f); });
     sync.error = ''; sync.at = new Date();
@@ -145,10 +199,12 @@ async function pushSync() {
 async function pullSync() {
   if (!sync.pin || !LIVE) return {ok: false};
   if (sync.busy) return {ok: true};
-  sync.busy = true; let changed = false, result = {ok: true};
+  sync.busy = true; let changed = false, profileChanged = false, result = {ok: true};
   try {
-    const r = await rpc('hub_board_load', {p_pin: sync.pin});
+    const r = await rpc('hub_board_load', {p_pin: sync.pin, p_class: CLS});
     if (!r.ok) throw Error(r.error || 'Lettura non riuscita');
+    if (r.name) sync.className = r.name;
+    sync.admin = !!r.admin;
     const st = r.state || {};
     for (const [f, k] of Object.entries(SYNC_FIELDS)) {
       if (!(k in st) || sync.dirty.has(f)) continue;          // chiave nuova: la riempie questo dispositivo
@@ -156,7 +212,7 @@ async function pullSync() {
       if (f === 'students' && Array.isArray(st[k].value) && !st[k].value.length && S.students.length) continue;
       const val = JSON.stringify(st[k].value ?? null);
       sync.snap[f] = val;
-      if (val !== snapOf(f)) { S[f] = st[k].value; changed = true; }
+      if (val !== snapOf(f)) { S[f] = st[k].value; changed = true; if (f === 'profile') profileChanged = true; }
     }
     if ((S.scheduleVersion || 1) < DEFAULTS.scheduleVersion) {
       migrateSchedule(S, {bells: S.bells, timetable: S.timetable}); S.scheduleVersion = DEFAULTS.scheduleVersion; changed = true;
@@ -169,6 +225,8 @@ async function pullSync() {
   finally { sync.busy = false; }
   if (sync.dirty.size) { clearTimeout(sync.timer); sync.timer = setTimeout(pushSync, 300); }
   if (changed) refreshAfterSync();
+  // Calendario della classe arrivato (o cambiato) dal database: si ricaricano le verifiche.
+  if (profileChanged) { applyAccent(); upcoming = null; loadUpcoming(); }
   paintSync();
   return result;
 }
@@ -272,8 +330,12 @@ const validFile = f => /^[\w.-]+\.(mp4|webm)$/i.test(f || '');
 const validImg = f => /^[\w.-]+\.(jpe?g|png|webp)$/i.test(f || '');
 const validDay = d => /^(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/.test(d || '');
 function inRange(t, from, to) { return from <= to ? (t >= from && t <= to) : (t >= from || t <= to); }
+const BG_REMOTE = /^https:\/\/[a-z0-9.-]+\.supabase\.co\/storage\/v1\/object\/public\/sfondi\/[\w./-]+\.(mp4|webm)$/i;
 function currentBackground() {
   if (S.bg === 'none') return null;
+  // Video caricato dalla classe (Impostazioni → Classe): ha la precedenza.
+  const pv = profile().video;
+  if (pv && BG_REMOTE.test(pv.url) && (S.bg === 'auto' || S.bg === 'class' || !S.bg)) return {file: pv.url, poster: '', titolo: String(pv.title || 'Video della classe').slice(0, 60), remote: true};
   if (S.bg && S.bg !== 'auto') { const chosen = backgrounds.find(b => b.file === S.bg); if (chosen) return chosen; }
   const now = new Date(), t = `${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
   return backgrounds.find(b => validDay(b.dal) && validDay(b.al) && inRange(t, b.dal, b.al))
@@ -285,7 +347,8 @@ async function loadBackgrounds() {
     const r = await fetch(BG_DIR + 'sfondi.json', {cache: 'no-cache'});
     if (!r.ok) return;
     const data = await r.json();
-    backgrounds = (Array.isArray(data.sfondi) ? data.sfondi : []).filter(b => b && validFile(b.file))
+    // «classi»: ["5a"] limita un video a quelle classi (senza «classi» vale per tutte).
+    backgrounds = (Array.isArray(data.sfondi) ? data.sfondi : []).filter(b => b && validFile(b.file) && (!Array.isArray(b.classi) || b.classi.map(c => String(c).toLowerCase()).includes(CLS)))
       .map(b => ({file: b.file, poster: validImg(b.poster) ? b.poster : '', titolo: String(b.titolo || b.file).slice(0, 60), dal: b.dal || '', al: b.al || ''}));
   } catch { backgrounds = []; }
   const now = currentBackground()?.file || null;
@@ -296,7 +359,7 @@ function bgVideo(bg) {
   // Fluidità «minima»: al posto del video la sua immagine fissa.
   if (perfLevel() === 'min' && bg.poster) return `<img class="bg-video bg-still" src="${BG_DIR}${esc(bg.poster)}" alt=""><div class="bg-shade"></div>`;
   // Non precaricare l'intero video: lascia banda e memoria al calendario e all'interfaccia.
-  return `<video class="bg-video" src="${BG_DIR}${esc(bg.file)}" ${bg.poster ? `poster="${BG_DIR}${esc(bg.poster)}"` : ''} autoplay ${bgMuted ? 'muted' : ''} loop playsinline preload="metadata" tabindex="-1"></video><div class="bg-shade"></div>`;
+  return `<video class="bg-video" src="${bg.remote ? esc(bg.file) : BG_DIR + esc(bg.file)}" ${bg.poster ? `poster="${BG_DIR}${esc(bg.poster)}"` : ''} autoplay ${bgMuted ? 'muted' : ''} loop playsinline preload="metadata" tabindex="-1"></video><div class="bg-shade"></div>`;
 }
 // Controlli del video: muto all'avvio; l'audio si attiva senza uscire dalla schermata.
 let bgMuted = true;
@@ -339,7 +402,7 @@ function shell() {
   shownBg = currentBackground()?.file || null;
   return `<div class="board">
   <nav class="rail" aria-label="Strumenti">
-    <div class="rail-brand"><span>5A</span></div>
+    <div class="rail-brand"><span>${esc(profile().name.replace(/\s.*$/, '').slice(0, 4))}</span></div>
     ${VIEWS.filter(([r]) => r !== 'impostazioni').map(([r, ic, t]) => `<button class="rail-btn ${route === r ? 'on' : ''}" data-go="${r}" ${route === r ? 'aria-current="page"' : ''}>${icon(ic)}${t}</button>`).join('')}
     ${BRIDGE ? `<button class="rail-btn" data-act="open-browser">${icon('globe')}Browser</button>` : ''}
     ${BRIDGE?.listApps ? `<button class="rail-btn" data-act="apps-open">${icon('apps')}App</button>` : ''}
@@ -349,7 +412,7 @@ function shell() {
   </nav>
   <section class="stage ${bg ? 'with-bg' : ''}">${bg ? bgVideo(bg) : ''}
     <header class="topline">
-      <div><h1>${esc(v[2] === 'Schermo' ? 'Lavagna 5A' : v[2])}</h1><div class="sub">${esc(v[3])}</div></div>
+      <div><h1>${esc(v[2] === 'Schermo' ? 'Lavagna ' + profile().name : v[2])}</h1><div class="sub">${esc(v[3])}</div></div>
       <div class="top-tools">${appUpdate ? `<button class="btn small upd-pill" data-act="app-update">Aggiorna app ${esc(appUpdate.versionName)}</button>` : ''}<span id="timer-pill"></span>${route !== 'dash' ? '<span class="mini-clock" id="mini-clock"></span>' : ''}${IN_APP ? '' : `<button class="btn icon ghost" data-act="fullscreen" title="Schermo intero" aria-label="Schermo intero">${icon('full')}</button>`}</div>
     </header>
     <main class="view" id="view">${VIEW_HTML[route]()}</main>
@@ -362,7 +425,8 @@ function render() {
   route = routeFromHash();
   document.body.dataset.view = route;
   root.innerHTML = shell();
-  document.title = (VIEWS.find(v => v[0] === route)[2]) + ' · Lavagna 5AHub';
+  document.title = (VIEWS.find(v => v[0] === route)[2]) + ` · Lavagna ${profile().name}`;
+  applyAccent();
   cleanup = MOUNT[route]?.() || null;
   tick(); timerPaint(); fitAgenda();
   if (route === 'dash' && agendaReady) mountAgenda();
@@ -410,14 +474,18 @@ function periodHTML(now) {
 let calendarSources = [];
 let agendaReady = false;
 function agendaUrl() {
-  const base = config.googleCalendarEmbed;
+  const raw = profile().calendar;
+  if (!raw) return '';
+  const id = calendarIdOf(raw);
+  // 5A: l'indirizzo di config.js con i calendari aggiuntivi; altre classi: il calendario pubblico indicato.
+  const base = /^https:\/\/calendar\.google\.com\/calendar\/embed/.test(raw) ? raw : (id ? `https://calendar.google.com/calendar/embed?src=${encodeURIComponent(id)}&ctz=Europe%2FRome` : '');
   if (!base) return '';
   try {
     const u = new URL(base);
     if (u.protocol !== 'https:') return '';
     const colors = u.searchParams.getAll('color');
     for (let i = colors.length; i < u.searchParams.getAll('src').length; i++) u.searchParams.append('color', '#3F51B5');
-    for (const s of calendarSources) { u.searchParams.append('src', s.calendar_id); u.searchParams.append('color', s.color); }
+    if (IS5A) for (const s of calendarSources) { u.searchParams.append('src', s.calendar_id); u.searchParams.append('color', s.color); }
     for (const [k, v] of Object.entries({mode: 'AGENDA', showTitle: '0', showNav: '0', showPrint: '0', showTabs: '0', showCalendars: '0', showTz: '0', showDate: '0', hl: 'it'})) u.searchParams.set(k, v);
     return u.toString();
   } catch { return ''; }
@@ -498,6 +566,7 @@ function nextTests() {
   return (upcoming || []).filter(x => TEST_KINDS.test(x.kind || '') && days.includes(x.day));
 }
 function testsHTML() {
+  if (!IS5A && !calendarIdOf(profile().calendar)) return '<p class="muted">Collega il Google Calendar della classe in Impostazioni → Classe: verifiche e interrogazioni compariranno qui.</p>';
   if (upcoming === null) return `<p class="muted">${upcomingError ? 'Calendario delle verifiche non raggiungibile.' : 'Caricamento…'}</p>`;
   const list = nextTests();
   if (!list.length) return '<p class="muted">Nessuna verifica nei prossimi 3 giorni di scuola.</p>';
@@ -507,7 +576,11 @@ function testsHTML() {
 async function loadUpcoming() {
   if (!LIVE) return;
   try {
-    const r = await fetch(config.supabaseUrl.replace(/\/$/, '') + '/functions/v1/notion-calendar?upcoming=1', {cache: 'no-cache'});
+    // 5A: Notion. Altre classi: il loro Google Calendar pubblico (letto dalla funzione lavagna-appunti).
+    const cal = calendarIdOf(profile().calendar);
+    if (!IS5A && !cal) { upcoming = []; upcomingError = false; return; }
+    const fn = IS5A ? 'notion-calendar?upcoming=1' : 'lavagna-appunti?ics=' + encodeURIComponent(cal);
+    const r = await fetch(config.supabaseUrl.replace(/\/$/, '') + '/functions/v1/' + fn, {cache: 'no-cache', headers: IS5A ? {} : {apikey: config.supabasePublishableKey}});
     const data = await r.json();
     if (!r.ok || !data.ok || !Array.isArray(data.items)) throw Error(data.error || r.status);
     upcoming = data.items.filter(x => x && /^\d{4}-\d{2}-\d{2}$/.test(x.day)).map(x => ({day: x.day, time: /^\d{2}:\d{2}$/.test(x.time || '') ? x.time : '', kind: String(x.kind || ''), subject: String(x.subject || ''), title: String(x.title || '')}));
@@ -520,7 +593,7 @@ function dashHTML() {
   const url = agendaUrl();
   return `<div class="dash">
     <div class="dash-left">
-      <div class="clock-card"><div class="eyebrow">Classe ${esc(config.className || '5A')} · ${esc(config.academicYear || '')}</div><div class="big-time" id="d-time"></div><div class="big-date" id="d-date"></div><div class="countdowns ${S.cdMode === 'bar' ? 'bars' : ''}" id="d-count" data-act="cd-mode" role="button" tabindex="0" title="Tocca per cambiare visualizzazione" aria-label="Conti alla rovescia: tocca per passare da giorni a barra">${countdownsHTML()}</div>${currentBackground() ? videoControls() : ''}</div>
+      <div class="clock-card"><div class="eyebrow">Classe ${esc(profile().name)}${profile().year ? ' · ' + esc(profile().year) : ''}</div><div class="big-time" id="d-time"></div><div class="big-date" id="d-date"></div><div class="countdowns ${S.cdMode === 'bar' ? 'bars' : ''}" id="d-count" data-act="cd-mode" role="button" tabindex="0" title="Tocca per cambiare visualizzazione" aria-label="Conti alla rovescia: tocca per passare da giorni a barra">${countdownsHTML()}</div>${currentBackground() ? videoControls() : ''}</div>
       <div class="panel" id="d-period"></div>
     </div>
     <div class="dash-right">
@@ -859,15 +932,108 @@ function groupsHTML() {
 }
 
 /* ---------- 5. Impostazioni ---------- */
+function classPanelHTML() {
+  const pr = profile(), link = new URL('lavagna.html?classe=' + CLS, location.href).href;
+  const off = pr.extraOff.map(h => `${h.from}${h.to !== h.from ? ' ' + h.to : ''} ${h.name || ''}`.trim()).join('\n');
+  return `<div class="panel" style="grid-column:1/-1"><h2>Classe ${esc(pr.name)}</h2>
+      <p class="muted">Questa lavagna è della classe <b>${esc(CLS.toUpperCase())}</b>. Ogni classe ha orario, studenti, video, colore e calendario suoi. Le modifiche valgono per tutti i dispositivi della classe.</p>
+      <div class="class-grid">
+        <label>Nome mostrato<input type="text" id="c-name" maxlength="24" value="${esc((S.profile || {}).name || '')}" placeholder="${esc(pr.name)}"></label>
+        <label>Anno scolastico<input type="text" id="c-year" maxlength="12" value="${esc((S.profile || {}).year || '')}" placeholder="${esc(config.academicYear || '2026/27')}"></label>
+        <label class="wide">Google Calendar della classe (link pubblico o ID)<input type="text" id="c-cal" value="${esc(typeof (S.profile || {}).calendar === 'string' ? S.profile.calendar : (IS5A ? '' : ''))}" placeholder="${IS5A ? 'Vuoto = calendario della 5A' : 'https://calendar.google.com/calendar/embed?src=…'}" spellcheck="false"></label>
+      </div>
+      <p class="hint" id="c-cal-status">${IS5A ? 'Per la 5A le verifiche arrivano da Notion; qui puoi cambiare solo il calendario degli impegni.' : 'In Google Calendar: Impostazioni del calendario → «Rendi disponibile pubblicamente», poi copia «URL pubblico» o «ID calendario». Gli eventi con «Verifica» o «Interrogazione» nel titolo compaiono in «Verifiche in arrivo».'}</p>
+      <div class="row" style="margin-top:1em"><span class="muted">Colore</span>${ACCENTS.map(([c, n]) => `<button class="swatch ${pr.accent === c || (!pr.accent && c === ACCENTS[0][0]) ? 'sel' : ''}" style="--c:${c}" data-act="c-accent" data-v="${c}" title="${n}" aria-label="${n}"></button>`).join('')}</div>
+      <div class="row" style="margin-top:1em;align-items:center"><span class="muted">Video di sfondo</span>${pr.video ? `<b>${esc(pr.video.title || 'Video della classe')}</b><button class="btn small ghost" data-act="c-video-del">Rimuovi</button>` : '<span class="muted">nessuno</span>'}<label class="btn small">${pr.video ? 'Sostituisci' : 'Carica video'}<input type="file" id="c-video" accept="video/mp4,video/webm" hidden></label><span class="muted" id="c-video-status"></span></div>
+      <p class="hint">MP4 o WebM fino a 50 MB, ad esempio 720p di 1–2 minuti in loop. Si vede sullo Schermo di tutte le lavagne della classe.</p>
+      <label class="wide" style="display:block;margin-top:1em"><span class="muted">Altri giorni senza lezione (gite, uscite…): uno per riga, «AAAA-MM-GG [AAAA-MM-GG] nome»</span><textarea id="c-off" rows="3" spellcheck="false" placeholder="2027-03-16 2027-03-19 Gita">${esc(off)}</textarea></label>
+      <details class="class-more"><summary>Link di questa classe e cambio classe</summary>
+        <p class="muted">Per aprire la lavagna di questa classe su un altro dispositivo: <b>${esc(link.replace(/^https?:\/\//, ''))}</b> (poi il codice lavagna in «Sincronizzazione»).</p>
+        <div class="row" style="margin-top:.8em;flex-wrap:nowrap"><input type="text" id="c-sw-code" placeholder="Codice classe (es. 4b)" maxlength="20" autocomplete="off" spellcheck="false"><input type="password" id="c-sw-pin" placeholder="Codice lavagna" autocomplete="off"><button class="btn small" data-act="c-switch">Passa a questa classe</button></div>
+      </details></div>
+    <div class="panel" style="grid-column:1/-1"><h2>Amministratore</h2><p class="muted">Con il codice amministratore gestisci tutte le classi. Resta solo in questa scheda del browser.</p>
+      <div class="row" style="margin-top:1em;flex-wrap:nowrap"><input type="password" id="adm-pin" placeholder="Codice amministratore" autocomplete="off" value="${esc(admin.pin)}"><button class="btn small" data-act="adm-login">${admin.pin ? 'Aggiorna elenco' : 'Entra'}</button>${admin.pin ? '<button class="btn small ghost" data-act="adm-logout">Esci</button>' : ''}</div>
+      <div id="adm-box">${admin.pin ? '<p class="hint">Caricamento…</p>' : ''}</div></div>`;
+}
+const admin = {pin: (() => { try { return sessionStorage.getItem('5ahub.admin') || ''; } catch { return ''; } })(), items: []};
+async function loadAdmin() {
+  const box = document.querySelector('#adm-box'); if (!box || !admin.pin) return;
+  try {
+    const r = await rpc('hub_admin_classes', {p_admin: admin.pin});
+    if (!r.ok) throw Error(r.error);
+    admin.items = r.items || [];
+    const b = document.querySelector('#adm-box'); if (!b) return;
+    b.innerHTML = `<div class="adm-list">${admin.items.map(c => `<div class="adm-row"><b>${esc(c.name)}</b><span class="muted">${esc(c.id)}${c.last_update ? ' · aggiornata ' + esc(new Date(c.last_update).toLocaleDateString('it-IT', {day: 'numeric', month: 'short'})) : ' · mai usata'}</span>
+        <span class="adm-acts"><input type="password" id="adm-p-${esc(c.id)}" placeholder="Nuovo codice lavagna" autocomplete="off"><button class="btn small ghost" data-act="adm-setpin" data-id="${esc(c.id)}">Cambia codice</button>${c.id === CLS ? '<span class="muted">questa lavagna</span>' : `<button class="btn small" data-act="adm-open" data-id="${esc(c.id)}">Apri qui</button>`}${c.id !== '5a' ? `<button class="btn small danger" data-act="adm-del" data-id="${esc(c.id)}">Elimina</button>` : ''}</span></div>`).join('')}</div>
+      <h3 style="margin:1.2em 0 .5em">Nuova classe</h3>
+      <div class="row" style="flex-wrap:nowrap"><input type="text" id="adm-id" placeholder="Codice (es. 4b-inf)" maxlength="20" autocomplete="off" spellcheck="false"><input type="text" id="adm-name" placeholder="Nome (es. 4B INF)" maxlength="40"><input type="password" id="adm-newpin" placeholder="Codice lavagna" autocomplete="off"><button class="btn small primary" data-act="adm-save">Crea</button></div>
+      <p class="hint">Alla classe servono solo il suo codice (per il link) e il suo codice lavagna. Tu puoi aprire qualsiasi classe anche con il codice amministratore.</p>`;
+  } catch (e) {
+    const b = document.querySelector('#adm-box');
+    if (b) b.innerHTML = `<p class="sync-status err">${esc(/installate|404/.test(e.message) ? 'Gestione classi non ancora installata: esegui database/lavagna_classi.sql in Supabase.' : e.message)}</p>`;
+    if (/errato/i.test(e.message)) { admin.pin = ''; try { sessionStorage.removeItem('5ahub.admin'); } catch {} }
+  }
+}
+// Passa questo dispositivo a un'altra classe (controlla prima il codice) e ricarica.
+async function switchClass(id, pin) {
+  id = String(id || '').trim().toLowerCase();
+  if (!/^[a-z0-9-]{1,20}$/.test(id)) { toast('Codice classe non valido'); return; }
+  if (!pin) { toast('Serve il codice lavagna della classe'); return; }
+  try {
+    const r = await rpc('hub_board_load', {p_pin: pin, p_class: id});
+    if (!r.ok) throw Error(r.error);
+    localStorage.setItem(CLASS_KEY, id);
+    localStorage.setItem(id === '5a' ? '5ahub.board.pin' : `5ahub.board.pin:${id}`, pin);
+    toast(`Lavagna collegata alla classe ${r.name || id.toUpperCase()}`);
+    setTimeout(() => { location.href = location.pathname; }, 600);
+  } catch (e) { toast(e.message || 'Classe non raggiungibile'); }
+}
+function parseOff(text) {
+  return String(text || '').split('\n').map(l => l.trim()).filter(Boolean).map(l => {
+    const m = l.match(/^(\d{4}-\d{2}-\d{2})(?:\s+(\d{4}-\d{2}-\d{2}))?\s*(.*)$/);
+    return m ? {from: m[1], to: m[2] || m[1], name: (m[3] || 'Giorno senza lezione').slice(0, 40)} : null;
+  }).filter(Boolean).slice(0, 30);
+}
+async function uploadClassVideo(file) {
+  const st = document.querySelector('#c-video-status');
+  const say = t => { const e = document.querySelector('#c-video-status'); if (e) e.textContent = t; };
+  if (!sync.pin) { toast('Prima collega la lavagna con il codice in «Sincronizzazione»'); return; }
+  if (!/^video\/(mp4|webm)$/.test(file.type)) { toast('Serve un video MP4 o WebM'); return; }
+  if (file.size > 50 * 1024 * 1024) { toast('Il video supera i 50 MB'); return; }
+  try {
+    say('Preparo il caricamento…');
+    const base = config.supabaseUrl.replace(/\/$/, '');
+    const r = await fetch(base + '/functions/v1/lavagna-appunti', {method: 'POST', headers: {'Content-Type': 'application/json', apikey: config.supabasePublishableKey},
+      body: JSON.stringify({pin: sync.pin, class: CLS, video: {type: file.type, size: file.size}})});
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok || !j.ok) throw Error(j.error || 'Errore ' + r.status);
+    // Caricamento diretto nella cartella «sfondi» con avanzamento.
+    await new Promise((res, rej) => {
+      const x = new XMLHttpRequest();
+      x.open('PUT', j.uploadUrl);
+      x.setRequestHeader('Content-Type', file.type);
+      x.setRequestHeader('x-upsert', 'true');
+      x.upload.onprogress = e => { if (e.lengthComputable) say(`Caricamento ${Math.round(e.loaded / e.total * 100)}%`); };
+      x.onload = () => x.status < 300 ? res() : rej(Error('Caricamento non riuscito (' + x.status + ')'));
+      x.onerror = () => rej(Error('Rete non disponibile'));
+      x.send(file);
+    });
+    setProfile({video: {url: j.url, title: file.name.replace(/\.[^.]+$/, '').slice(0, 60)}});
+    if (S.bg === 'none') { S.bg = 'auto'; save(); }
+    toast('Video della classe caricato'); rerenderView();
+  } catch (e) { say(''); toast(e.message); reportError('video', e.message, ''); }
+  void st;
+}
 function settingsHTML() {
   const lessons = bellList().filter(b => !b.brk);
   return `<div class="settings">
+    ${classPanelHTML()}
     <div class="panel"><h2>Studenti della classe</h2><textarea id="s-students" placeholder="Un nome per riga&#10;Mario Rossi&#10;Giulia Bianchi" spellcheck="false">${esc(S.students.join('\n'))}</textarea>
       <p class="hint">${S.students.length} nomi. Restano salvati solo nel browser di questa lavagna, non sul sito pubblico.</p>
       <div class="row" style="margin-top:1em"><button class="btn primary" data-act="s-save-students">Salva elenco</button></div></div>
     <div class="panel"><h2>Campanelle</h2><div class="bells">${S.bells.map((b, i) => `<div class="bell-row"><input type="text" data-bell="${i}" data-k="name" value="${esc(b.name)}" aria-label="Nome"><input type="time" data-bell="${i}" data-k="start" value="${esc(b.start)}" aria-label="Inizio"><input type="time" data-bell="${i}" data-k="end" value="${esc(b.end)}" aria-label="Fine"><button class="btn icon small danger" data-act="s-del-bell" data-i="${i}" aria-label="Elimina">×</button></div>`).join('')}</div>
       <p class="hint">Le righe chiamate «Intervallo» o «Ricreazione» vengono trattate come pause.</p>
-      <div class="row" style="margin-top:1em"><button class="btn small" data-act="s-add-bell">+ Aggiungi riga</button><button class="btn small ghost" data-act="s-reset-bells">Ripristina orario 5A INF</button></div></div>
+      <div class="row" style="margin-top:1em"><button class="btn small" data-act="s-add-bell">+ Aggiungi riga</button><button class="btn small ghost" data-act="s-reset-bells">${IS5A ? 'Ripristina orario 5A INF' : 'Ripristina campanelle della scuola'}</button></div></div>
     <div class="panel" style="grid-column:1/-1"><h2>Orario settimanale</h2><div class="tt-wrap"><table class="tt"><thead><tr><th></th>${DAYS.map(d => `<th>${d}</th>`).join('')}</tr></thead><tbody>${lessons.map(b => `<tr><th>${esc(b.name)}<br><span class="muted" style="font-weight:600">${esc(b.start)}</span></th>${DAYS.map((_, di) => `<td><input type="text" data-tt-day="${di + 1}" data-tt-bell="${b.i}" value="${esc(S.timetable[di + 1]?.[b.i] || '')}" aria-label="${DAYS[di]} ${esc(b.name)}"></td>`).join('')}</tr>`).join('')}</tbody></table></div>
       <p class="hint">Se un giorno resta vuoto (es. sabato) lo schermo mostra «Niente lezioni». Si salva da solo.</p></div>
     <div class="panel"><h2>Interrogazioni</h2><p class="muted">${S.drawn.length} già estratti nel giro corrente · ${S.history.length} estrazioni nello storico.</p>
@@ -875,7 +1041,7 @@ function settingsHTML() {
       <div class="row" style="margin-top:1em"><button class="btn small danger" data-act="new-round">Ricomincia il giro</button><button class="btn small danger" data-act="s-clear-history">Cancella storico</button></div></div>
     <div class="panel"><h2>Conti alla rovescia</h2><p class="muted">Sullo Schermo compaiono i 3 più vicini; quelli con la stella restano sempre.</p>
       <div class="bells" style="margin-top:.8em">${(S.countdowns || []).map((c, i) => `<div class="cd-row"><input type="text" data-cd="${i}" data-k="name" value="${esc(c.name)}" maxlength="30" aria-label="Nome"><input type="date" data-cd="${i}" data-k="date" value="${esc(c.date)}" aria-label="Data"><button class="btn icon small ${c.pin ? 'sel' : ''}" data-act="cd-pin" data-i="${i}" aria-label="Sempre visibile" title="Sempre visibile">★</button><button class="btn icon small danger" data-act="cd-del" data-i="${i}" aria-label="Elimina">×</button></div>`).join('')}</div>
-      <div class="row" style="margin-top:1em"><button class="btn small" data-act="cd-add">+ Aggiungi</button><button class="btn small ghost" data-act="cd-reset">Ripristina calendario 5A</button></div></div>
+      <div class="row" style="margin-top:1em"><button class="btn small" data-act="cd-add">+ Aggiungi</button><button class="btn small ghost" data-act="cd-reset">${IS5A ? 'Ripristina calendario 5A' : 'Ripristina date della scuola'}</button></div></div>
     <div class="panel"><h2>Addobbi</h2><p class="muted">Decorazioni a tema sulla lavagna. In automatico cambiano da sole con la festività vicina.</p>
       <div class="row" style="margin-top:1em">${[['auto', 'Automatico' + (seasonFor(new Date()) ? ' · ' + DECOR[seasonFor(new Date())].label : '')], ...Object.entries(DECOR).map(([k, v]) => [k, v.label]), ['none', 'Nessuno']].map(([k, t]) => `<button class="btn small ${(S.decor || 'auto') === k ? 'sel' : ''}" data-act="decor-set" data-decor="${k}">${esc(t)}</button>`).join('')}</div>
       <p class="hint">Natale dal 1° dicembre all'Epifania · Carnevale fino al sabato grasso ambrosiano · Pasqua dalle due settimane prima · Estate dal 20 maggio. Durante la modalità verifica sono nascosti.</p></div>
@@ -934,6 +1100,7 @@ const MOUNT = {
   },
   impostazioni() {
     loadErrLog();
+    loadAdmin();
     // Salva l'elenco solo se è stato modificato a mano (non quando la pagina si aggiorna per la sincronizzazione).
     studentsEdited = false;
     const box = document.querySelector('#s-students');
@@ -982,6 +1149,26 @@ root.addEventListener('click', e => {
     case 'pj-audio': { const v = document.querySelector('#pj-video'); if (v) { v.muted = !v.muted; el.innerHTML = icon(v.muted ? 'muted' : 'sound', 22); } } break;
     case 'pj-full': document.body.classList.toggle('pj-full'); break;
     case 'errlog-load': loadErrLog(); break;
+    case 'c-accent': setProfile({accent: el.dataset.v === ACCENTS[0][0] ? '' : el.dataset.v}); applyAccent(); rerenderView(); break;
+    case 'c-video-del': if (confirmSoft(el, 'Tocca di nuovo per rimuovere')) { setProfile({video: null}); rerenderView(); } break;
+    case 'c-switch': switchClass(document.querySelector('#c-sw-code')?.value, document.querySelector('#c-sw-pin')?.value.trim()); break;
+    case 'adm-login': { const v = document.querySelector('#adm-pin')?.value.trim(); if (!v) { toast('Scrivi il codice amministratore'); break; } admin.pin = v; try { sessionStorage.setItem('5ahub.admin', v); } catch {} rerenderView(); break; }
+    case 'adm-logout': admin.pin = ''; admin.items = []; try { sessionStorage.removeItem('5ahub.admin'); } catch {} rerenderView(); break;
+    case 'adm-save': {
+      const id = document.querySelector('#adm-id')?.value.trim().toLowerCase(), name = document.querySelector('#adm-name')?.value.trim(), pin = document.querySelector('#adm-newpin')?.value.trim();
+      rpc('hub_admin_class_save', {p_admin: admin.pin, p_id: id, p_name: name, p_pin: pin}).then(r => { toast(r.ok ? `Classe ${name} creata` : r.error); if (r.ok) loadAdmin(); }).catch(e => toast(e.message));
+      break;
+    }
+    case 'adm-setpin': {
+      const id = el.dataset.id, c = admin.items.find(x => x.id === id), pin = document.querySelector(`#adm-p-${CSS.escape(id)}`)?.value.trim();
+      if (!pin) { toast('Scrivi il nuovo codice lavagna'); break; }
+      rpc('hub_admin_class_save', {p_admin: admin.pin, p_id: id, p_name: c?.name || id, p_pin: pin}).then(r => { toast(r.ok ? 'Codice lavagna cambiato' : r.error); if (r.ok) loadAdmin(); }).catch(e => toast(e.message));
+      break;
+    }
+    case 'adm-open': switchClass(el.dataset.id, admin.pin); break;
+    case 'adm-del': if (confirmSoft(el, 'Tocca di nuovo: elimina classe e dati')) rpc('hub_admin_class_delete', {p_admin: admin.pin, p_id: el.dataset.id}).then(r => { toast(r.ok ? 'Classe eliminata' : r.error); loadAdmin(); }).catch(e => toast(e.message)); break;
+    case 'pj-app-close': { const b = document.querySelector('#pj-app'); if (b) b.hidden = true; try { sessionStorage.setItem('5ahub.pjapp', 'no'); } catch {} const o = document.querySelector('#pj-app-open'); if (o) o.hidden = false; break; }
+    case 'pj-app-open': { const b = document.querySelector('#pj-app'); if (b) b.hidden = false; el.hidden = true; try { sessionStorage.removeItem('5ahub.pjapp'); } catch {} break; }
     case 'errlog-clear': if (confirmSoft(el, 'Tocca di nuovo per svuotare')) clearErrLog(); break;
     case 'perf-set': try { localStorage.setItem(PERF_KEY, el.dataset.perf); } catch {} perf.auto = 'full'; applyPerf(); rerenderView(); break;
     case 'bg-set': S.bg = el.dataset.bg; save(); rerenderView(); toast('Sfondo aggiornato: apri «Schermo» per vederlo'); break;
@@ -1062,6 +1249,17 @@ root.addEventListener('change', e => {
       Object.assign(S, {...structuredClone(DEFAULTS), ...data});
       save(); toast('Impostazioni importate'); rerenderView();
     }).catch(() => toast('File non valido'));
+    return;
+  }
+  if (t.id === 'c-video') { const f = t.files?.[0]; t.value = ''; if (f) uploadClassVideo(f); return; }
+  if (t.id === 'c-name') { setProfile({name: t.value.trim().slice(0, 24)}); render(); return; }
+  if (t.id === 'c-year') { setProfile({year: t.value.trim().slice(0, 12)}); return; }
+  if (t.id === 'c-off') { setProfile({extraOff: parseOff(t.value)}); toast('Giorni senza lezione salvati'); return; }
+  if (t.id === 'c-cal') {
+    const v = t.value.trim(), ok = !v || calendarIdOf(v);
+    const st = document.querySelector('#c-cal-status');
+    if (!ok) { if (st) { st.textContent = 'Link non riconosciuto: incolla l\'URL pubblico o l\'ID del calendario (contiene «@»).'; st.classList.add('err'); } return; }
+    setProfile({calendar: v}); upcoming = null; loadUpcoming(); toast(v ? 'Calendario della classe collegato' : 'Calendario rimosso');
     return;
   }
   if (t.dataset.cd !== undefined) { const c = S.countdowns[+t.dataset.cd]; if (c) { c[t.dataset.k] = t.dataset.k === 'name' ? t.value.trim().slice(0, 30) : t.value; save(); } return; }
@@ -1190,7 +1388,7 @@ window.lavagnaUploadNotes = async b64 => {
   if (!sync.pin) throw Error('Prima imposta il codice lavagna in Impostazioni → Sincronizzazione.');
   if (!config.supabaseUrl) throw Error('Database non configurato.');
   const r = await fetch(config.supabaseUrl.replace(/\/$/, '') + '/functions/v1/lavagna-appunti', {
-    method: 'POST', body: JSON.stringify({pin: sync.pin, pdf: b64}),
+    method: 'POST', body: JSON.stringify({pin: sync.pin, pdf: b64, class: CLS}),
     headers: {'Content-Type': 'application/json', apikey: config.supabasePublishableKey}
   });
   const j = await r.json().catch(() => ({}));
@@ -1206,7 +1404,7 @@ function reportError(kind, message, detail) {
   if (errq.seen.has(key) || errq.sent + errq.queue.length >= 30) return;     // niente doppioni, max 30 per sessione
   errq.seen.add(key);
   const a = BRIDGE ? autostartInfo() : {};
-  errq.queue.push({kind, message: String(message || '').slice(0, 500), detail: String(detail || '').slice(0, 2000), view: route, device: deviceInfo(), app: a.version ? 'app ' + a.version : (IN_APP ? 'app' : 'browser')});
+  errq.queue.push({class: CLS, kind, message: String(message || '').slice(0, 500), detail: String(detail || '').slice(0, 2000), view: route, device: deviceInfo(), app: a.version ? 'app ' + a.version : (IN_APP ? 'app' : 'browser')});
   clearTimeout(errq.timer); errq.timer = setTimeout(flushErrors, 3000);
 }
 async function flushErrors() {
@@ -1233,14 +1431,14 @@ async function loadErrLog() {
   if (!sync.pin) { box.innerHTML = '<p class="hint">Imposta il codice lavagna in «Sincronizzazione» per vedere il registro.</p>'; return; }
   box.innerHTML = '<p class="hint">Caricamento…</p>';
   try {
-    const r = await rpc('hub_board_errors_list', {p_pin: sync.pin, p_limit: 60});
+    const r = await rpc('hub_board_errors_list', {p_pin: sync.pin, p_limit: 60, p_class: CLS});
     if (!r.ok) throw Error(r.error || 'Errore');
     const b = document.querySelector('#errlog'); if (!b) return;
     if (!r.items.length) { b.innerHTML = '<p class="sync-status">Nessun errore registrato. Tutto bene!</p>'; return; }
     b.innerHTML = `<p class="hint">${r.total} ${r.total === 1 ? 'voce' : 'voci'}${r.total > r.items.length ? `, ecco le ultime ${r.items.length}` : ''} (si cancellano da sole dopo 60 giorni).</p>` + r.items.map(e => {
       const d = new Date(e.at);
       return `<details class="err-row"><summary><span class="err-when">${esc(d.toLocaleString('it-IT', {day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit'}))}</span><span class="err-kind k-${esc(e.kind || '')}">${esc(KIND_LABEL[e.kind] || e.kind || '?')}</span><span class="err-msg">${esc(e.message || '')}</span></summary>
-        <div class="err-detail"><div>${esc(e.device || '')} · ${esc(e.app || '')}${e.view ? ` · scheda «${esc(e.view)}»` : ''}</div>${e.detail ? `<pre>${esc(e.detail)}</pre>` : ''}</div></details>`;
+        <div class="err-detail"><div>${e.class ? `Classe ${esc(String(e.class).toUpperCase())} · ` : ''}${esc(e.device || '')} · ${esc(e.app || '')}${e.view ? ` · scheda «${esc(e.view)}»` : ''}</div>${e.detail ? `<pre>${esc(e.detail)}</pre>` : ''}</div></details>`;
     }).join('');
   } catch (e) {
     const b = document.querySelector('#errlog');
@@ -1248,7 +1446,7 @@ async function loadErrLog() {
   }
 }
 async function clearErrLog() {
-  try { const r = await rpc('hub_board_errors_clear', {p_pin: sync.pin}); if (!r.ok) throw Error(r.error); toast(`Registro svuotato (${r.deleted})`); } catch (e) { toast(esc(e.message)); }
+  try { const r = await rpc('hub_board_errors_clear', {p_pin: sync.pin, p_class: CLS}); if (!r.ok) throw Error(r.error); toast(`Registro svuotato (${r.deleted})`); } catch (e) { toast(esc(e.message)); }
   loadErrLog();
 }
 
@@ -1364,13 +1562,36 @@ function projHTML() {
       <div class="eyebrow" style="margin-top:1.2em">e inserisci il codice</div><div class="pj-code" id="pj-code">······</div>
       <p class="muted" id="pj-status">Collegamento…</p>
       <p class="hint">PC: condividi lo schermo, una finestra o una scheda (anche con l'audio). Telefono: mostra la fotocamera, ad esempio per proiettare un quaderno. Funziona con qualsiasi rete, anche con i dati del telefono. Con il cavo HDMI, invece, scegli l'ingresso HDMI dal menu della lavagna.</p></div></div>
+    <div class="pj-app" id="pj-app" hidden><button class="pj-app-x" data-act="pj-app-close" aria-label="Chiudi">×</button>
+      <div class="pj-app-qr" id="pj-app-qr"></div>
+      <div class="pj-app-txt"><div class="eyebrow">Dal telefono Android</div><b id="pj-app-title">Scarica l'app 5AHub Proietta</b><span id="pj-app-sub">Inquadra il QR: con l'app condividi tutto lo schermo del telefono.</span></div></div>
+    <button class="btn small pj-app-open" id="pj-app-open" data-act="pj-app-open" hidden>${icon('cast', 18)} App per telefono</button>
     <div class="pj-ask" id="pj-ask" hidden></div>
     <div class="pj-live" id="pj-live" hidden><video id="pj-video" autoplay playsinline muted></video>
       <div class="pj-ctrl"><button class="btn icon" data-act="pj-audio" title="Audio">${icon('muted', 22)}</button><button class="btn icon" data-act="pj-full" title="Schermo intero">${icon('full', 22)}</button><button class="btn small" data-act="pj-stop">Interrompi</button></div></div></div>`;
 }
+// Popup in basso a destra: QR per scaricare l'app Android 5AHub Proietta.
+// app/proietta.json → {"apk": "app/5AHub-Proietta.apk", "playStore": ""}: appena c'è il link
+// del Play Store basta scriverlo in «playStore» e il QR porta lì.
+async function projAppPopup() {
+  const box = document.querySelector('#pj-app'); if (!box) return;
+  let info = {};
+  try { info = await (await fetch('app/proietta.json', {cache: 'no-cache'})).json(); } catch {}
+  const play = /^https:\/\/play\.google\.com\//.test(info.playStore || '') ? info.playStore : '';
+  const apk = info.apk ? new URL(info.apk, location.href).href : '';
+  const url = play || apk;
+  if (!url || !document.querySelector('#pj-app')) return;
+  try { document.querySelector('#pj-app-qr').innerHTML = await qrSVG(url); } catch { return; }
+  document.querySelector('#pj-app-title').textContent = play ? 'Scarica 5AHub Proietta da Google Play' : 'Scarica l\'app 5AHub Proietta';
+  document.querySelector('#pj-app-sub').textContent = play ? 'Inquadra il QR: con l\'app condividi tutto lo schermo del telefono.' : 'Inquadra il QR e installa l\'APK (consenti «origini sconosciute»). Con l\'app condividi tutto lo schermo del telefono.';
+  let closed = false; try { closed = sessionStorage.getItem('5ahub.pjapp') === 'no'; } catch {}
+  box.hidden = closed || !!proj.peer;
+  const o = document.querySelector('#pj-app-open'); if (o) o.hidden = !closed || !!proj.peer;
+}
 function projStatus(t, err) { const el = document.querySelector('#pj-status'); if (el) { el.textContent = t; el.classList.toggle('err', !!err); } }
 function projSend(m) { try { proj.ch?.send({type: 'broadcast', event: 'sig', payload: {...m, from: 'board'}}); } catch {} }
 function projMount() {
+  projAppPopup();
   if (!db) { projStatus('Serve la connessione al database (config.js).', true); return null; }
   proj.code = String(100000 + randInt(900000));
   projIce();
@@ -1434,6 +1655,7 @@ async function projAccept() {
     v.srcObject = e.streams[0] || new MediaStream([e.track]);
     v.play().catch(() => {});
     document.querySelector('#pj-wait').hidden = true; document.querySelector('#pj-live').hidden = false;
+    ['#pj-app', '#pj-app-open'].forEach(q => { const e = document.querySelector(q); if (e) e.hidden = true; });
   };
   let lost = 0;
   const isUp = () => pc.connectionState === 'connected' || pc.iceConnectionState === 'connected' || pc.iceConnectionState === 'completed';
@@ -1472,6 +1694,7 @@ function projStop(notify) {
   const v = document.querySelector('#pj-video'); if (v) v.srcObject = null;
   const w = document.querySelector('#pj-wait'), l = document.querySelector('#pj-live');
   if (w) w.hidden = false; if (l) l.hidden = true;
+  projAppPopup();
   document.body.classList.remove('pj-full');
   projStatus('In attesa di un dispositivo…');
 }
@@ -1518,6 +1741,7 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.
 if (S.exam && Date.now() - new Date(S.exam.end).getTime() > 3600000) { S.exam = null; save(); }
 if (S.exam && !location.hash) location.hash = '#/verifica';
 render();
+if (!IS5A && !sync.pin && LIVE) setTimeout(() => { toast(`Classe ${CLS.toUpperCase()}: inserisci il codice lavagna in «Sincronizzazione»`); location.hash = '#/impostazioni'; }, 600);
 loadBackgrounds();
 setInterval(tick, 1000);
 keepAwake();

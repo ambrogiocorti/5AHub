@@ -22,7 +22,22 @@ jobs:
       - uses: android-actions/setup-android@v4
       - name: Install Android SDK packages
         run: sdkmanager "platforms;android-35" "build-tools;35.0.0"
+      - name: Chiave di firma fissa (se configurata nei Secrets)
+        env:
+          KS_B64: ${{ secrets.PROIETTA_KEYSTORE_B64 }}
+        shell: bash
+        run: |
+          if [ -n "$KS_B64" ]; then
+            echo "$KS_B64" | base64 -d > "$RUNNER_TEMP/proietta.keystore"
+            echo "PROIETTA_KEYSTORE_FILE=$RUNNER_TEMP/proietta.keystore" >> "$GITHUB_ENV"
+            echo "Firma fissa attiva"
+          else
+            echo "::warning::Senza PROIETTA_KEYSTORE_B64 ogni build ha una firma diversa: per aggiornare l'app va disinstallata."
+          fi
       - name: Build debug APK
+        env:
+          PROIETTA_KEYSTORE_PASSWORD: ${{ secrets.PROIETTA_KEYSTORE_PASSWORD }}
+          PROIETTA_KEY_ALIAS: ${{ secrets.PROIETTA_KEY_ALIAS }}
         working-directory: android-proietta
         shell: bash
         # Fino a 3 tentativi: i server delle librerie a volte rispondono «Too Many Requests».

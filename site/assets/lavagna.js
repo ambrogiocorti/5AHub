@@ -7,20 +7,17 @@ const config = window.HUB_CONFIG || {};
 const root = document.querySelector('#board');
 /* ---------- Classe di questa lavagna ----------
    Ogni classe ha i suoi dati (orario, studenti, video, tema, calendario…) nello stesso database.
-   La classe si sceglie da Impostazioni → Classe oppure aprendo lavagna.html?classe=4b; resta salvata
-   sul dispositivo. Senza scelta è la 5A (come prima: stesse chiavi di salvataggio). */
+   La classe la sceglie SOLO l'amministratore, una volta, alla prima configurazione della lavagna
+   (codice amministratore → classe): la lavagna riceve una chiave valida solo per quella classe e
+   da lì non può più cambiare classe. Le lavagne della 5A già collegate restano come prima. */
 const CLASS_KEY = '5ahub.board.class';
-const CLS = (() => {
-  const ok = c => /^[a-z0-9-]{1,20}$/.test(c || '');
-  let c = '';
-  try {
-    const q = (new URLSearchParams(location.search).get('classe') || '').toLowerCase();
-    if (ok(q)) { c = q; localStorage.setItem(CLASS_KEY, q); }
-    else c = (localStorage.getItem(CLASS_KEY) || '').toLowerCase();
-  } catch {}
-  return ok(c) ? c : '5a';
-})();
+const validClass = c => /^[a-z0-9-]{1,20}$/.test(c || '');
+const CLS = (() => { let c = ''; try { c = (localStorage.getItem(CLASS_KEY) || '').toLowerCase(); } catch {} return validClass(c) ? c : '5a'; })();
 const IS5A = CLS === '5a';
+// Configurata = classe scelta dall'amministratore, oppure lavagna della 5A già collegata col codice.
+const CONFIGURED = (() => { try { return !!localStorage.getItem(CLASS_KEY) || !!localStorage.getItem('5ahub.board.pin'); } catch { return true; } })();
+// Su una lavagna di un'altra classe non devono restare dati della 5A (es. nomi inseriti dall'app).
+if (!IS5A) { try { localStorage.removeItem('5ahub.board.v1'); localStorage.removeItem('5ahub.board.pin'); } catch {} }
 const STORE = IS5A ? '5ahub.board.v1' : `5ahub.board.v1:${CLS}`;
 const LIVE = /^https:\/\/[a-z0-9.-]+\.supabase\.co$/i.test(config.supabaseUrl || '') && Boolean(config.supabasePublishableKey);
 const db = (LIVE && window.supabase?.createClient) ? window.supabase.createClient(config.supabaseUrl, config.supabasePublishableKey, {auth: {persistSession: false, autoRefreshToken: false}}) : null;
@@ -221,7 +218,10 @@ async function pullSync() {
     sync.ready = true;
     for (const f in SYNC_FIELDS) if (snapOf(f) !== sync.snap[f]) sync.dirty.add(f);
     sync.error = ''; sync.at = new Date();
-  } catch (e) { sync.error = e.message; result = {ok: false, error: e.message}; }
+  } catch (e) {
+    sync.error = e.message; result = {ok: false, error: e.message};
+    if (/scollegata/i.test(e.message)) { try { localStorage.removeItem(PIN_KEY); } catch {} sync.pin = ''; setTimeout(() => showSetup('Questa lavagna è stata scollegata dall\'amministratore. Per usarla va configurata di nuovo.'), 0); }
+  }
   finally { sync.busy = false; }
   if (sync.dirty.size) { clearTimeout(sync.timer); sync.timer = setTimeout(pushSync, 300); }
   if (changed) refreshAfterSync();
@@ -933,7 +933,7 @@ function groupsHTML() {
 
 /* ---------- 5. Impostazioni ---------- */
 function classPanelHTML() {
-  const pr = profile(), link = new URL('lavagna.html?classe=' + CLS, location.href).href;
+  const pr = profile();
   const off = pr.extraOff.map(h => `${h.from}${h.to !== h.from ? ' ' + h.to : ''} ${h.name || ''}`.trim()).join('\n');
   return `<div class="panel" style="grid-column:1/-1"><h2>Classe ${esc(pr.name)}</h2>
       <p class="muted">Questa lavagna è della classe <b>${esc(CLS.toUpperCase())}</b>. Ogni classe ha orario, studenti, video, colore e calendario suoi. Le modifiche valgono per tutti i dispositivi della classe.</p>
@@ -947,46 +947,65 @@ function classPanelHTML() {
       <div class="row" style="margin-top:1em;align-items:center"><span class="muted">Video di sfondo</span>${pr.video ? `<b>${esc(pr.video.title || 'Video della classe')}</b><button class="btn small ghost" data-act="c-video-del">Rimuovi</button>` : '<span class="muted">nessuno</span>'}<label class="btn small">${pr.video ? 'Sostituisci' : 'Carica video'}<input type="file" id="c-video" accept="video/mp4,video/webm" hidden></label><span class="muted" id="c-video-status"></span></div>
       <p class="hint">MP4 o WebM fino a 50 MB, ad esempio 720p di 1–2 minuti in loop. Si vede sullo Schermo di tutte le lavagne della classe.</p>
       <label class="wide" style="display:block;margin-top:1em"><span class="muted">Altri giorni senza lezione (gite, uscite…): uno per riga, «AAAA-MM-GG [AAAA-MM-GG] nome»</span><textarea id="c-off" rows="3" spellcheck="false" placeholder="2027-03-16 2027-03-19 Gita">${esc(off)}</textarea></label>
-      <details class="class-more"><summary>Link di questa classe e cambio classe</summary>
-        <p class="muted">Per aprire la lavagna di questa classe su un altro dispositivo: <b>${esc(link.replace(/^https?:\/\//, ''))}</b> (poi il codice lavagna in «Sincronizzazione»).</p>
-        <div class="row" style="margin-top:.8em;flex-wrap:nowrap"><input type="text" id="c-sw-code" placeholder="Codice classe (es. 4b)" maxlength="20" autocomplete="off" spellcheck="false"><input type="password" id="c-sw-pin" placeholder="Codice lavagna" autocomplete="off"><button class="btn small" data-act="c-switch">Passa a questa classe</button></div>
-      </details></div>
-    <div class="panel" style="grid-column:1/-1"><h2>Amministratore</h2><p class="muted">Con il codice amministratore gestisci tutte le classi. Resta solo in questa scheda del browser.</p>
-      <div class="row" style="margin-top:1em;flex-wrap:nowrap"><input type="password" id="adm-pin" placeholder="Codice amministratore" autocomplete="off" value="${esc(admin.pin)}"><button class="btn small" data-act="adm-login">${admin.pin ? 'Aggiorna elenco' : 'Entra'}</button>${admin.pin ? '<button class="btn small ghost" data-act="adm-logout">Esci</button>' : ''}</div>
-      <div id="adm-box">${admin.pin ? '<p class="hint">Caricamento…</p>' : ''}</div></div>`;
+      </div>`;
 }
-const admin = {pin: (() => { try { return sessionStorage.getItem('5ahub.admin') || ''; } catch { return ''; } })(), items: []};
-async function loadAdmin() {
-  const box = document.querySelector('#adm-box'); if (!box || !admin.pin) return;
-  try {
-    const r = await rpc('hub_admin_classes', {p_admin: admin.pin});
+/* ---------- Prima configurazione (solo amministratore) ----------
+   Codice amministratore → scelta o creazione della classe → la lavagna riceve la sua chiave.
+   Il codice amministratore resta solo in memoria durante la configurazione. */
+function showSetup(reason) {
+  if (document.querySelector('#setup')) return;
+  const want = (new URLSearchParams(location.search).get('classe') || '').toLowerCase();
+  const box = document.createElement('div');
+  box.id = 'setup';
+  box.innerHTML = `<div class="setup-card"><div class="eyebrow">5AHub · Lavagna di classe</div><h1>Configura questa lavagna</h1>
+    <p class="muted">${esc(reason || 'Questa lavagna non è ancora collegata a una classe. La configurazione la fa l\'amministratore, una sola volta.')}</p>
+    <form id="setup-login" class="setup-row"><input type="password" id="setup-admin" placeholder="Codice amministratore" autocomplete="off" required><button class="btn primary">Continua</button></form>
+    <div id="setup-step"></div></div>`;
+  document.body.appendChild(box);
+  let adminPin = '';
+  const step = box.querySelector('#setup-step');
+  const say = (t, err) => { step.innerHTML = `<p class="${err ? 'sync-status err' : 'muted'}">${esc(t)}</p>`; };
+  async function register(id, label) {
+    const r = await rpc('hub_admin_device_register', {p_admin: adminPin, p_class: id, p_label: label});
     if (!r.ok) throw Error(r.error);
-    admin.items = r.items || [];
-    const b = document.querySelector('#adm-box'); if (!b) return;
-    b.innerHTML = `<div class="adm-list">${admin.items.map(c => `<div class="adm-row"><b>${esc(c.name)}</b><span class="muted">${esc(c.id)}${c.last_update ? ' · aggiornata ' + esc(new Date(c.last_update).toLocaleDateString('it-IT', {day: 'numeric', month: 'short'})) : ' · mai usata'}</span>
-        <span class="adm-acts"><input type="password" id="adm-p-${esc(c.id)}" placeholder="Nuovo codice lavagna" autocomplete="off"><button class="btn small ghost" data-act="adm-setpin" data-id="${esc(c.id)}">Cambia codice</button>${c.id === CLS ? '<span class="muted">questa lavagna</span>' : `<button class="btn small" data-act="adm-open" data-id="${esc(c.id)}">Apri qui</button>`}${c.id !== '5a' ? `<button class="btn small danger" data-act="adm-del" data-id="${esc(c.id)}">Elimina</button>` : ''}</span></div>`).join('')}</div>
-      <h3 style="margin:1.2em 0 .5em">Nuova classe</h3>
-      <div class="row" style="flex-wrap:nowrap"><input type="text" id="adm-id" placeholder="Codice (es. 4b-inf)" maxlength="20" autocomplete="off" spellcheck="false"><input type="text" id="adm-name" placeholder="Nome (es. 4B INF)" maxlength="40"><input type="password" id="adm-newpin" placeholder="Codice lavagna" autocomplete="off"><button class="btn small primary" data-act="adm-save">Crea</button></div>
-      <p class="hint">Alla classe servono solo il suo codice (per il link) e il suo codice lavagna. Tu puoi aprire qualsiasi classe anche con il codice amministratore.</p>`;
-  } catch (e) {
-    const b = document.querySelector('#adm-box');
-    if (b) b.innerHTML = `<p class="sync-status err">${esc(/installate|404/.test(e.message) ? 'Gestione classi non ancora installata: esegui database/lavagna_classi.sql in Supabase.' : e.message)}</p>`;
-    if (/errato/i.test(e.message)) { admin.pin = ''; try { sessionStorage.removeItem('5ahub.admin'); } catch {} }
+    localStorage.setItem(CLASS_KEY, r.class);
+    localStorage.setItem(r.class === '5a' ? '5ahub.board.pin' : `5ahub.board.pin:${r.class}`, r.token);
+    adminPin = '';
+    step.innerHTML = `<p class="sync-status">Lavagna collegata alla classe ${esc(r.name || r.class.toUpperCase())}.</p>`;
+    setTimeout(() => { location.href = location.pathname; }, 900);
   }
-}
-// Passa questo dispositivo a un'altra classe (controlla prima il codice) e ricarica.
-async function switchClass(id, pin) {
-  id = String(id || '').trim().toLowerCase();
-  if (!/^[a-z0-9-]{1,20}$/.test(id)) { toast('Codice classe non valido'); return; }
-  if (!pin) { toast('Serve il codice lavagna della classe'); return; }
-  try {
-    const r = await rpc('hub_board_load', {p_pin: pin, p_class: id});
-    if (!r.ok) throw Error(r.error);
-    localStorage.setItem(CLASS_KEY, id);
-    localStorage.setItem(id === '5a' ? '5ahub.board.pin' : `5ahub.board.pin:${id}`, pin);
-    toast(`Lavagna collegata alla classe ${r.name || id.toUpperCase()}`);
-    setTimeout(() => { location.href = location.pathname; }, 600);
-  } catch (e) { toast(e.message || 'Classe non raggiungibile'); }
+  box.querySelector('#setup-login').addEventListener('submit', async e => {
+    e.preventDefault();
+    adminPin = box.querySelector('#setup-admin').value.trim();
+    if (!adminPin || !LIVE) return say('Database non configurato.', true);
+    say('Controllo…');
+    try {
+      const r = await rpc('hub_admin_classes', {p_admin: adminPin});
+      if (!r.ok) throw Error(r.error);
+      box.querySelector('#setup-login').hidden = true;
+      step.innerHTML = `<label class="setup-label">Nome di questa lavagna (lo vedi nel tuo pannello)<input id="setup-label" value="Lavagna in aula" maxlength="60"></label>
+        <p class="muted" style="margin-top:1em">Scegli la classe:</p>
+        <div class="setup-classes">${(r.items || []).map(c => `<button class="btn ${c.id === want ? 'primary' : ''}" data-setup="${esc(c.id)}">${esc(c.name)} <span class="muted">${esc(c.id)}</span></button>`).join('')}</div>
+        <details class="setup-new" ${r.items && r.items.length ? '' : 'open'}><summary>Nuova classe</summary>
+          <form id="setup-create" class="setup-row"><input id="setup-id" placeholder="Codice (es. 4b-inf)" maxlength="20" pattern="[a-z0-9-]{1,20}" title="Lettere minuscole, numeri e trattino" value="${esc(validClass(want) && !(r.items || []).some(c => c.id === want) ? want : '')}" required><input id="setup-name" placeholder="Nome (es. 4B INF)" maxlength="40" required><button class="btn primary">Crea e collega</button></form></details>
+        <p id="setup-msg" class="muted"></p>`;
+      const msg = t => { const m = step.querySelector('#setup-msg'); if (m) { m.textContent = t; m.className = 'sync-status err'; } };
+      const label = () => step.querySelector('#setup-label').value.trim() || 'Lavagna';
+      step.querySelectorAll('[data-setup]').forEach(b => b.addEventListener('click', () => register(b.dataset.setup, label()).catch(err => msg(err.message))));
+      step.querySelector('#setup-create').addEventListener('submit', async ev => {
+        ev.preventDefault();
+        const id = step.querySelector('#setup-id').value.trim().toLowerCase(), name = step.querySelector('#setup-name').value.trim();
+        // Codice lavagna casuale: le lavagne usano la loro chiave, nessuno deve ricordarlo.
+        const pin = Array.from(crypto.getRandomValues(new Uint8Array(12)), x => x.toString(16).padStart(2, '0')).join('');
+        try {
+          const c = await rpc('hub_admin_class_save', {p_admin: adminPin, p_id: id, p_name: name, p_pin: pin});
+          if (!c.ok) throw Error(c.error);
+          await register(c.id, label());
+        } catch (err) { msg(err.message); }
+      });
+    } catch (err) { adminPin = ''; say(err.message, true); }
+  });
+  box.querySelector('#setup-admin').focus();
 }
 function parseOff(text) {
   return String(text || '').split('\n').map(l => l.trim()).filter(Boolean).map(l => {
@@ -1068,7 +1087,8 @@ function settingsHTML() {
       <p class="hint">Come schermata Home, Android apre la lavagna da solo a ogni accensione e ogni volta che si preme il tasto Home. Le altre app restano nel pulsante «App» a sinistra. Nella finestra di Android scegli «Lavagna 5A» e poi «Sempre».${a.android ? ` · Dispositivo: ${esc(a.device || '')}, Android ${esc(a.android)}, app ${esc(a.version || '1.4')}.` : ' · Aggiorna l\'app alla versione 1.5 per l\'opzione Home.'}</p></div>`; })() : ''}
     <div class="panel"><h2>Sincronizzazione</h2><p class="muted">Con il codice lavagna, studenti, orario, conti alla rovescia, video e interrogazioni sono uguali su tutti i dispositivi che aprono la lavagna.</p>
       <p class="sync-status ${sync.error ? 'err' : ''}" id="sync-status">${esc(syncStatusText())}</p>
-      ${sync.pin ? `<div class="row" style="margin-top:1em"><button class="btn small" data-act="sync-now">Sincronizza ora</button><button class="btn small danger" data-act="sync-off">Scollega</button></div>`
+      ${!IS5A ? `<div class="row" style="margin-top:1em"><button class="btn small" data-act="sync-now">Sincronizza ora</button></div><p class="hint">Lavagna configurata dall'amministratore per la classe ${esc(profile().name)}.</p>`
+        : sync.pin ? `<div class="row" style="margin-top:1em"><button class="btn small" data-act="sync-now">Sincronizza ora</button><button class="btn small danger" data-act="sync-off">Scollega</button></div>`
         : `<div class="row" style="margin-top:1em;flex-wrap:nowrap"><input type="password" id="sync-pin" placeholder="Codice lavagna" autocomplete="off" aria-label="Codice lavagna"><button class="btn small primary" data-act="sync-on">Collega</button></div>`}</div>
     <div class="panel"><h2>Backup</h2><p class="muted">Salva le impostazioni in un file per spostarle su un'altra lavagna o recuperarle se il browser viene ripulito.</p>
       <div class="row" style="margin-top:1em"><button class="btn small" data-act="s-export">Esporta file</button><label class="btn small">Importa file<input type="file" accept="application/json,.json" id="s-import" hidden></label></div></div>
@@ -1100,7 +1120,6 @@ const MOUNT = {
   },
   impostazioni() {
     loadErrLog();
-    loadAdmin();
     // Salva l'elenco solo se è stato modificato a mano (non quando la pagina si aggiorna per la sincronizzazione).
     studentsEdited = false;
     const box = document.querySelector('#s-students');
@@ -1151,22 +1170,6 @@ root.addEventListener('click', e => {
     case 'errlog-load': loadErrLog(); break;
     case 'c-accent': setProfile({accent: el.dataset.v === ACCENTS[0][0] ? '' : el.dataset.v}); applyAccent(); rerenderView(); break;
     case 'c-video-del': if (confirmSoft(el, 'Tocca di nuovo per rimuovere')) { setProfile({video: null}); rerenderView(); } break;
-    case 'c-switch': switchClass(document.querySelector('#c-sw-code')?.value, document.querySelector('#c-sw-pin')?.value.trim()); break;
-    case 'adm-login': { const v = document.querySelector('#adm-pin')?.value.trim(); if (!v) { toast('Scrivi il codice amministratore'); break; } admin.pin = v; try { sessionStorage.setItem('5ahub.admin', v); } catch {} rerenderView(); break; }
-    case 'adm-logout': admin.pin = ''; admin.items = []; try { sessionStorage.removeItem('5ahub.admin'); } catch {} rerenderView(); break;
-    case 'adm-save': {
-      const id = document.querySelector('#adm-id')?.value.trim().toLowerCase(), name = document.querySelector('#adm-name')?.value.trim(), pin = document.querySelector('#adm-newpin')?.value.trim();
-      rpc('hub_admin_class_save', {p_admin: admin.pin, p_id: id, p_name: name, p_pin: pin}).then(r => { toast(r.ok ? `Classe ${name} creata` : r.error); if (r.ok) loadAdmin(); }).catch(e => toast(e.message));
-      break;
-    }
-    case 'adm-setpin': {
-      const id = el.dataset.id, c = admin.items.find(x => x.id === id), pin = document.querySelector(`#adm-p-${CSS.escape(id)}`)?.value.trim();
-      if (!pin) { toast('Scrivi il nuovo codice lavagna'); break; }
-      rpc('hub_admin_class_save', {p_admin: admin.pin, p_id: id, p_name: c?.name || id, p_pin: pin}).then(r => { toast(r.ok ? 'Codice lavagna cambiato' : r.error); if (r.ok) loadAdmin(); }).catch(e => toast(e.message));
-      break;
-    }
-    case 'adm-open': switchClass(el.dataset.id, admin.pin); break;
-    case 'adm-del': if (confirmSoft(el, 'Tocca di nuovo: elimina classe e dati')) rpc('hub_admin_class_delete', {p_admin: admin.pin, p_id: el.dataset.id}).then(r => { toast(r.ok ? 'Classe eliminata' : r.error); loadAdmin(); }).catch(e => toast(e.message)); break;
     case 'pj-app-close': { const b = document.querySelector('#pj-app'); if (b) b.hidden = true; try { sessionStorage.setItem('5ahub.pjapp', 'no'); } catch {} const o = document.querySelector('#pj-app-open'); if (o) o.hidden = false; break; }
     case 'pj-app-open': { const b = document.querySelector('#pj-app'); if (b) b.hidden = false; el.hidden = true; try { sessionStorage.removeItem('5ahub.pjapp'); } catch {} break; }
     case 'errlog-clear': if (confirmSoft(el, 'Tocca di nuovo per svuotare')) clearErrLog(); break;
@@ -1741,7 +1744,7 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.
 if (S.exam && Date.now() - new Date(S.exam.end).getTime() > 3600000) { S.exam = null; save(); }
 if (S.exam && !location.hash) location.hash = '#/verifica';
 render();
-if (!IS5A && !sync.pin && LIVE) setTimeout(() => { toast(`Classe ${CLS.toUpperCase()}: inserisci il codice lavagna in «Sincronizzazione»`); location.hash = '#/impostazioni'; }, 600);
+if (LIVE && (!CONFIGURED || (!IS5A && !sync.pin))) setTimeout(() => showSetup(), 300);
 loadBackgrounds();
 setInterval(tick, 1000);
 keepAwake();

@@ -419,3 +419,15 @@ body.pj-full .pj-live{border-radius:0}
 .pj-app-x{position:absolute;top:6px;right:8px;width:28px;height:28px;border:0;background:transparent;color:var(--soft);font-size:22px;line-height:1;cursor:pointer;border-radius:50%}
 .pj-app-x:hover{background:rgba(255,255,255,.08)}
 .pj-app-open{position:absolute;right:16px;bottom:16px;z-index:4}
+
+/* ---------- Prima configurazione (amministratore) ---------- */
+#setup{position:fixed;inset:0;z-index:200;background:var(--bg,#0b1729);display:grid;place-items:center;padding:24px;overflow:auto}
+.setup-card{width:min(720px,100%);background:var(--panel);border:1px solid var(--line);border-radius:28px;padding:34px 38px}
+.setup-card h1{font:800 clamp(28px,3vw,42px)/1.1 var(--head);margin:.2em 0 .4em}
+.setup-row{display:flex;gap:10px;margin-top:1.2em}
+.setup-row input{flex:1;min-width:0}
+.setup-label{display:flex;flex-direction:column;gap:6px;color:var(--soft);margin-top:1em}
+.setup-classes{display:flex;flex-wrap:wrap;gap:10px;margin-top:.6em}
+.setup-classes .btn .muted{font-weight:600;margin-left:.4em}
+.setup-new{margin-top:1.4em}
+.setup-new summary{cursor:pointer;color:var(--aqua);font-weight:800}
